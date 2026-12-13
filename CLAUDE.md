@@ -1,6 +1,6 @@
 # CLAUDE.md: Open SIM on the Dabao (Baochip-1x)
 
-Instructions for Claude Code on **any team laptop**. Read all of this, then `PROGRESS.md`, before doing anything.
+Instructions for Claude Code on **any team laptop**. Read all of this, then `PROGRESS.md`, before doing anything. Humans setting up from scratch: point them to **`SETUP.md`** (step by step, with checks) and its helper scripts in `tools/`.
 
 ---
 

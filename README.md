@@ -77,6 +77,8 @@ Both implementations (chip Rust and Pi Python) reproduce **3GPP TS 35.208 Test S
 
 ## Reproduce it
 
+**Step-by-step guide with checks and troubleshooting: [SETUP.md](SETUP.md).** Short version:
+
 ### 1. Build and flash the chip
 Follow [docs/dev.md](docs/dev.md) to set up Rust, the Xous toolchain and the Baochip VS Code extension, then:
 1. Baochip sidebar → **Build**.
@@ -123,7 +125,8 @@ src/                 chip app (Rust, Xous)
 host-tests/          laptop tests for the chip's pure modules (cargo test)
 pi/                  network, phone link, scenarios, dashboard (Python)
 docs/                opensim.md (premise), dev.md (board workflow), NEXT-STEPS.md (plan)
-tools/               pi-add-key.ps1 (SSH key to the Pi, Windows)
+tools/               find-pi.ps1, pi-add-key.ps1, pi-sync.ps1 (Windows helpers for the Pi)
+SETUP.md             full setup: laptop, OLED, flashing, Pi, demo, troubleshooting
 CLAUDE.md            instructions for Claude Code (safety rules!)
 PROGRESS.md          where the project stands
 ```
