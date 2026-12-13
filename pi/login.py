@@ -1,0 +1,140 @@
+"""One full SIM login, plus the three attacks, with a plain-English wire log.
+
+usage:  python login.py [--port COM8|/dev/ttyACM0] [identity|login|replay|fake|wrongkey|all]
+
+Each scenario returns a dict {ok, title, verdict, log:[...]} so the dashboard can reuse it.
+"""
+import argparse
+import os
+
+from network import Network, Challenge, fingerprint
+from sim_link import SimLink
+
+SW_OK, SW_MAC_FAIL = 0x9000, 0x9862
+FID_IMSI = "6F07"
+
+
+def decode_imsi(ef: bytes) -> str:
+    """EF_IMSI: length byte, then nibble-swapped digits; first nibble is parity."""
+    digits = "".join(f"{b & 0x0F:x}{b >> 4:x}" for b in ef[1:1 + ef[0]])
+    return digits[1:].rstrip("f")
+
+
+def _short(b: bytes) -> str:
+    h = b.hex()
+    return h if len(h) <= 16 else f"{h[:8]}…{h[-4:]}"
+
+
+class Demo:
+    def __init__(self, link: SimLink, net: Network):
+        self.link, self.net = link, net
+        self.last: Challenge = None
+        self.auth = None  # details of the last AUTHENTICATE, for the dashboard
+
+    def _auth(self, log, ch: Challenge, label="Network → SIM", key_known=True):
+        log.append(f'{label}: "prove it\'s you" RAND {_short(ch.rand)}, AUTN {_short(ch.autn)} (SQN {ch.sqn})')
+        data, sw = self.link.apdu(ch.apdu())
+        self.auth = dict(rand=ch.rand.hex(), autn=ch.autn.hex(), sqn=ch.sqn, sw=f"{sw:04X}",
+                         key_known=key_known, highest=None, res=None, auts=None)
+        if sw == SW_OK and data[:2] == b"\xdb\x08":
+            self.auth["res"] = data[2:10].hex()
+        elif sw == SW_OK and data[:2] == b"\xdc\x0e":
+            self.auth["auts"] = data[2:16].hex()
+            self.auth["highest"] = self.net.read_auts(ch.rand, data[2:16])
+        return data, sw
+
+    def identity(self):
+        log = ["Phone → SIM: open the IMSI file (SELECT 6F07)"]
+        _, sw = self.link.apdu("00A4000402" + FID_IMSI)
+        if sw != SW_OK:
+            return dict(ok=False, title="Read identity", verdict=f"SELECT failed {sw:04X}", log=log)
+        data, sw = self.link.apdu("00B0000009")
+        imsi = decode_imsi(data) if sw == SW_OK else "?"
+        log.append(f"SIM → Phone: IMSI {imsi}")
+        log.append("SIM info: " + self.link.info())
+        return dict(ok=sw == SW_OK, title="Read identity", verdict=f"IMSI {imsi}", log=log, imsi=imsi)
+
+    def login(self, _retry=True):
+        log = []
+        ch = self.net.challenge()
+        data, sw = self._auth(log, ch)
+        if sw == SW_OK and data[:2] == b"\xdb\x08":
+            res = data[2:10]
+            log.append(f"SIM → Network: answer RES {res.hex()}")
+            if self.net.check_res(ch, res):
+                self.last = ch
+                log.append(f"Network: RES matches → login OK (session keys CK {_short(ch.ck)}, IK {_short(ch.ik)})")
+                return dict(ok=True, title="Log in", verdict="LOGIN OK", log=log)
+            log.append("Network: RES does NOT match → rejected")
+            return dict(ok=False, title="Log in", verdict="RES mismatch", log=log)
+        if sw == SW_OK and data[:2] == b"\xdc\x0e" and _retry:
+            n = self.net.resync(ch.rand, data[2:16])
+            log.append(f"SIM → Network: sync failure; SIM's last SQN is {n} (AUTS {'genuine' if n is not None else 'FORGED'})")
+            if n is None:
+                return dict(ok=False, title="Log in", verdict="bad AUTS", log=log)
+            again = self.login(_retry=False)
+            again["log"] = log + ["Network: resynced, trying again"] + again["log"]
+            return again
+        log.append(f"SIM → Network: refused ({sw:04X})")
+        return dict(ok=False, title="Log in", verdict=f"refused {sw:04X}", log=log)
+
+    def replay(self):
+        """Attacker resends the last good challenge it recorded."""
+        log = []
+        if self.last is None:
+            first = self.login()
+            log += ["(first a genuine login, so there is something to record)"] + first["log"]
+        log.append("Attacker: replays the recorded challenge")
+        data, sw = self._auth(log, self.last, label="Attacker → SIM")
+        blocked = sw == SW_OK and data[:2] == b"\xdc\x0e"
+        log.append("SIM → Attacker: " + ("sync failure: old SQN, challenge refused" if blocked else f"{data.hex()} {sw:04X}"))
+        return dict(ok=blocked, title="Replay attack", verdict="REPLAY BLOCKED" if blocked else "NOT BLOCKED", log=log)
+
+    def fake(self):
+        """Fake base station: right format, but forged MAC (it doesn't know the key)."""
+        log = ["Fake network: builds a challenge but has to guess the MAC"]
+        ch = self.net.challenge()
+        self.net.sqn -= 1  # the fake one doesn't consume the real network's SQN
+        autn = bytearray(ch.autn)
+        autn[15] ^= 0x01
+        ch.autn = bytes(autn)
+        data, sw = self._auth(log, ch, label="Fake network → SIM")
+        blocked = sw == SW_MAC_FAIL
+        log.append("SIM → Fake network: " + ("MAC wrong → refused (9862)" if blocked else f"{sw:04X}"))
+        return dict(ok=blocked, title="Fake network", verdict="FAKE NETWORK BLOCKED" if blocked else "NOT BLOCKED", log=log)
+
+    def wrongkey(self):
+        """A network (or cloned-SIM operator) with the wrong key: the SIM refuses it."""
+        bad_k = os.urandom(16)
+        bad = Network(k=bad_k, sqn=self.net.sqn)
+        log = [f"Impostor network with key {fingerprint(bad_k)} (real key {self.net.k_fp})"]
+        data, sw = self._auth(log, bad.challenge(), label="Impostor → SIM", key_known=False)
+        blocked = sw == SW_MAC_FAIL
+        log.append("SIM → Impostor: " + ("key doesn't match → refused (9862)" if blocked else f"{sw:04X}"))
+        return dict(ok=blocked, title="Wrong key", verdict="WRONG KEY BLOCKED" if blocked else "NOT BLOCKED", log=log)
+
+
+def show(r):
+    print(f"\n== {r['title']} ==")
+    for line in r["log"]:
+        print("  " + line)
+    print(f"  => {'✅' if r['ok'] else '❌'} {r['verdict']}")
+
+
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--port")
+    ap.add_argument("scenario", nargs="?", default="all",
+                    choices=["identity", "login", "replay", "fake", "wrongkey", "all"])
+    a = ap.parse_args()
+    with SimLink(a.port) as link:
+        d = Demo(link, Network())
+        names = ["identity", "login", "replay", "fake", "wrongkey"] if a.scenario == "all" else [a.scenario]
+        results = [getattr(d, n)() for n in names]
+        for r in results:
+            show(r)
+        print(f"\n{sum(r['ok'] for r in results)}/{len(results)} as expected")
+
+
+if __name__ == "__main__":
+    main()

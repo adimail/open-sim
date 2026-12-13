@@ -1,0 +1,11 @@
+//! Host tests: compiles the app's pure modules straight from its source tree,
+//! so there is only one copy of the code. Run: `cargo test` inside host-tests/.
+
+#[path = "../../src/cmds/trng_cmd/simkey.rs"]
+pub mod simkey;
+
+#[path = "../../src/cmds/sim_cmd/milenage.rs"]
+pub mod milenage;
+
+#[path = "../../src/cmds/sim_cmd/usim.rs"]
+pub mod usim;

@@ -83,6 +83,8 @@ mod test;
 use test::*;
 mod trng_cmd;
 use trng_cmd::*;
+mod sim_cmd;
+use sim_cmd::*;
 #[cfg(feature = "usb")]
 mod usb;
 #[cfg(feature = "usb")]
@@ -103,6 +105,7 @@ pub struct CmdEnv {
     lastverb: String,
     ///// 2. declare storage for your command here.
     trng_cmd: TrngCmd,
+    sim_cmd: SimCmd,
     #[cfg(feature = "usb")]
     usb: Usb,
     #[cfg(feature = "aestests")]
@@ -131,6 +134,7 @@ impl CmdEnv {
                 log::debug!("trng");
                 TrngCmd::new()
             },
+            sim_cmd: SimCmd::new(),
             #[cfg(feature = "usb")]
             usb: Usb::new(),
             #[cfg(feature = "aestests")]
@@ -159,6 +163,7 @@ impl CmdEnv {
             &mut ver_cmd,
             &mut say_cmd,
             &mut self.trng_cmd,
+            &mut self.sim_cmd,
             &mut i2cdetect_cmd,
             &mut console_cmd,
             #[cfg(feature = "usb")]

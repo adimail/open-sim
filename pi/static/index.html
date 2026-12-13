@@ -1,0 +1,232 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Open SIM</title>
+<style>
+  :root {
+    --bg: #0d1117; --panel: #151b23; --line: #262f3b; --text: #e6edf3; --dim: #8b97a6;
+    --ok: #3fb950; --ok-bg: rgba(63,185,80,.10);
+    --warn: #e3a341; --warn-bg: rgba(227,163,65,.10);
+    --fail: #f85149; --fail-bg: rgba(248,81,73,.10);
+    --accent: #58a6ff;
+    --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--text);
+         font: 14px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+  header { display: flex; align-items: center; gap: 16px; padding: 14px 28px;
+           border-bottom: 1px solid var(--line); }
+  header h1 { font-size: 16px; font-weight: 600; margin: 0; letter-spacing: .2px; }
+  header h1 span { color: var(--dim); font-weight: 400; }
+  .pill { display: inline-flex; align-items: center; gap: 7px; padding: 2px 10px; border: 1px solid var(--line);
+          border-radius: 99px; color: var(--dim); font-size: 12px; }
+  .dot { width: 7px; height: 7px; border-radius: 50%; background: var(--fail); }
+  .dot.on { background: var(--ok); }
+  .stats { margin-left: auto; display: flex; gap: 22px; color: var(--dim); font-size: 12px; }
+  .stats b { color: var(--text); font-size: 15px; margin-right: 5px; font-variant-numeric: tabular-nums; }
+
+  main { display: grid; grid-template-columns: 260px minmax(0, 1fr); gap: 28px; padding: 24px 28px;
+         max-width: 1280px; margin: 0 auto; }
+  @media (max-width: 860px) { main { grid-template-columns: 1fr; } }
+
+  .label { font-size: 11px; font-weight: 600; letter-spacing: .8px; text-transform: uppercase;
+           color: var(--dim); margin: 22px 0 8px; }
+  .label:first-child { margin-top: 0; }
+  button { width: 100%; display: flex; justify-content: space-between; align-items: center;
+           background: var(--panel); color: var(--text); border: 1px solid var(--line); border-radius: 8px;
+           padding: 9px 12px; margin-bottom: 6px; font: inherit; cursor: pointer; text-align: left; }
+  button small { color: var(--dim); font-size: 12px; }
+  button:hover:not(:disabled) { border-color: #3a4656; }
+  button:disabled { opacity: .45; cursor: default; }
+  button.primary { background: #1f6feb; border-color: #1f6feb; font-weight: 600; justify-content: center; padding: 11px; }
+  button.primary:hover:not(:disabled) { background: #388bfd; }
+
+  dl { margin: 0; display: grid; grid-template-columns: auto 1fr; gap: 6px 14px; font-size: 13px; }
+  dt { color: var(--dim); }
+  dd { margin: 0; font-family: var(--mono); font-size: 12.5px; text-align: right; }
+
+  .verdict { border: 1px solid var(--line); border-radius: 12px; padding: 22px 24px; background: var(--panel);
+             display: flex; gap: 18px; align-items: center; }
+  .verdict .icon { width: 44px; height: 44px; border-radius: 50%; display: grid; place-items: center;
+                   font-size: 22px; flex: none; border: 1px solid var(--line); color: var(--dim); }
+  .verdict h2 { margin: 0 0 2px; font-size: 22px; font-weight: 650; letter-spacing: .3px; }
+  .verdict p { margin: 0; color: var(--dim); }
+  .verdict.ok { background: var(--ok-bg); border-color: rgba(63,185,80,.45); }
+  .verdict.ok .icon, .verdict.ok h2 { color: var(--ok); border-color: var(--ok); }
+  .verdict.blocked { background: var(--warn-bg); border-color: rgba(227,163,65,.45); }
+  .verdict.blocked .icon, .verdict.blocked h2 { color: var(--warn); border-color: var(--warn); }
+  .verdict.fail { background: var(--fail-bg); border-color: rgba(248,81,73,.45); }
+  .verdict.fail .icon, .verdict.fail h2 { color: var(--fail); border-color: var(--fail); }
+
+  .steps { display: grid; gap: 8px; }
+  .step { display: grid; grid-template-columns: 28px 1fr auto; gap: 4px 12px; align-items: start;
+          border: 1px solid var(--line); border-radius: 10px; padding: 12px 14px; background: var(--panel); }
+  .step .n { width: 22px; height: 22px; border-radius: 50%; display: grid; place-items: center; font-size: 12px;
+             font-weight: 600; background: var(--line); color: var(--dim); margin-top: 1px; }
+  .step .t { font-weight: 600; }
+  .step .w { color: var(--dim); font-size: 12.5px; }
+  .step .b { font-size: 12px; font-weight: 600; color: var(--dim); white-space: nowrap; }
+  .step .v { grid-column: 2 / 4; display: grid; grid-template-columns: 110px 1fr; gap: 2px 12px; margin-top: 6px; }
+  .step .v span:nth-child(odd) { color: var(--dim); font-size: 12px; }
+  .step .v span:nth-child(even) { font-family: var(--mono); font-size: 12px; overflow-wrap: anywhere; }
+  .step.idle, .step.skip { opacity: .45; }
+  .step.info .n { background: var(--accent); color: var(--bg); }
+  .step.pass { border-color: rgba(63,185,80,.4); } .step.pass .n { background: var(--ok); color: var(--bg); }
+  .step.pass .b { color: var(--ok); }
+  .step.fail { border-color: rgba(248,81,73,.45); } .step.fail .n { background: var(--fail); color: var(--bg); }
+  .step.fail .b { color: var(--fail); }
+
+  .log { border: 1px solid var(--line); border-radius: 10px; background: var(--panel); padding: 12px 14px;
+         font-family: var(--mono); font-size: 12px; max-height: 260px; overflow: auto; }
+  .log div { padding: 2px 0; color: var(--dim); white-space: pre-wrap; }
+  .log div.h { color: var(--text); margin-top: 8px; }
+  .log div.h:first-child { margin-top: 0; }
+  .log .r { color: var(--ok); } .log .x { color: var(--warn); } .log .e { color: var(--fail); }
+
+  .error { border: 1px solid rgba(248,81,73,.45); background: var(--fail-bg); color: var(--text);
+           border-radius: 10px; padding: 10px 14px; margin-bottom: 16px; display: none; }
+  .muted { color: var(--dim); font-size: 12px; }
+</style>
+</head>
+<body>
+<header>
+  <h1>Open SIM <span>· a SIM on open silicon</span></h1>
+  <span class="pill"><span class="dot" id="dot"></span><span id="conn">connecting…</span></span>
+  <div class="stats">
+    <span><b id="s-acc">0</b>logins accepted</span>
+    <span><b id="s-blk">0</b>attacks blocked</span>
+  </div>
+</header>
+
+<main>
+  <aside>
+    <div class="label">Demo</div>
+    <button class="primary" data-run="all">Run full demo</button>
+
+    <div class="label">Phone</div>
+    <button data-run="identity">Read identity <small>IMSI</small></button>
+    <div class="label">Network</div>
+    <button data-run="login">Log in <small>genuine</small></button>
+    <div class="label">Attacks</div>
+    <button data-run="replay">Replay <small>old challenge</small></button>
+    <button data-run="fake">Fake network <small>forged MAC</small></button>
+    <button data-run="wrongkey">Wrong key <small>impostor</small></button>
+
+    <div class="label">SIM · Dabao</div>
+    <dl>
+      <dt>IMSI</dt><dd id="imsi">—</dd>
+      <dt>Key</dt><dd id="fp">—</dd>
+      <dt>SQN accepted</dt><dd id="sqn">—</dd>
+    </dl>
+    <p class="muted">The key never leaves the chip. Only its fingerprint is shown.</p>
+    <button id="connect" style="margin-top:14px">Reconnect <small id="port"></small></button>
+  </aside>
+
+  <section>
+    <div class="error" id="error"></div>
+    <div class="verdict" id="verdict">
+      <div class="icon" id="v-icon">○</div>
+      <div><h2 id="v-title">Ready</h2><p id="v-detail">Run the full demo, or pick a step on the left.</p></div>
+    </div>
+
+    <div class="label">Inside the SIM <span style="text-transform:none;letter-spacing:0;font-weight:400">· last authentication</span></div>
+    <div class="steps" id="steps"></div>
+
+    <div class="label">Wire log</div>
+    <div class="log" id="log"><div>Nothing yet.</div></div>
+  </section>
+</main>
+
+<script>
+const $ = id => document.getElementById(id);
+const ICON = { ok: "✓", blocked: "⛨", fail: "✕" };
+const ORDER = ["identity", "login", "replay", "fake", "wrongkey"];
+let busy = false, logLines = [];
+
+function esc(s) { return String(s).replace(/[&<>"]/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c])); }
+
+function renderSteps(steps) {
+  $("steps").innerHTML = steps.map(s => `
+    <div class="step ${s.state}">
+      <div class="n">${s.n}</div>
+      <div><div class="t">${esc(s.title)}</div><div class="w">${esc(s.what)}</div></div>
+      <div class="b">${s.state === "pass" ? "✓ " : s.state === "fail" ? "✕ " : ""}${esc(s.badge)}</div>
+      ${s.vals.length ? `<div class="v">${s.vals.map(([k, v]) => `<span>${esc(k)}</span><span>${esc(v)}</span>`).join("")}</div>` : ""}
+    </div>`).join("");
+}
+
+function renderState(st) {
+  $("dot").classList.toggle("on", st.connected);
+  $("conn").textContent = st.connected ? `Dabao connected · ${st.port}` : "Dabao not connected";
+  $("port").textContent = st.port;
+  $("imsi").textContent = st.sim.imsi || "—";
+  $("fp").textContent = st.sim.fp || "—";
+  $("sqn").textContent = st.sim.sqn ?? "—";
+  $("s-acc").textContent = st.stats.accepted;
+  $("s-blk").textContent = st.stats.blocked;
+  showError(st.error);
+  document.querySelectorAll("[data-run]").forEach(b => b.disabled = busy || !st.connected);
+  $("connect").disabled = busy;
+}
+
+function showError(msg) { $("error").style.display = msg ? "block" : "none"; $("error").textContent = msg || ""; }
+
+function renderResult(r) {
+  const v = $("verdict");
+  v.className = "verdict " + r.tone;
+  $("v-icon").textContent = ICON[r.tone];
+  $("v-title").textContent = r.verdict;
+  $("v-detail").textContent = r.detail;
+  if (r.steps) renderSteps(r.steps);
+  logLines.push(`<div class="h">${esc(r.title)}</div>`);
+  for (const line of r.log) {
+    const cls = /refused|blocked|failure/i.test(line) ? "x" : /OK|matches/.test(line) ? "r" : "";
+    logLines.push(`<div class="${cls}">  ${esc(line)}</div>`);
+  }
+  logLines.push(`<div class="${r.tone === "fail" ? "e" : r.tone === "ok" ? "r" : "x"}">  → ${esc(r.verdict)}</div>`);
+  logLines = logLines.slice(-300);
+  $("log").innerHTML = logLines.join("");
+  $("log").scrollTop = $("log").scrollHeight;
+}
+
+async function api(path, method = "GET") {
+  const res = await fetch(path, { method });
+  return res.json();
+}
+
+async function refresh() { renderState(await api("/api/state")); }
+
+async function run(name) {
+  const r = await api("/api/run/" + name, "POST");
+  if (r.error) { showError(r.error); return false; }
+  renderResult(r);
+  await refresh();
+  return true;
+}
+
+async function guard(fn) {
+  if (busy) return;
+  busy = true; await refresh();
+  try { await fn(); } finally { busy = false; await refresh(); }
+}
+
+document.querySelectorAll("[data-run]").forEach(b => b.addEventListener("click", () => guard(async () => {
+  if (b.dataset.run !== "all") return run(b.dataset.run);
+  for (const name of ORDER) {
+    if (!(await run(name))) break;
+    await new Promise(r => setTimeout(r, 1500));  // time to read the SIM's own screen
+  }
+})));
+$("connect").addEventListener("click", () => guard(async () => renderState(await api("/api/connect", "POST"))));
+
+api("/api/state").then(st => {
+  renderSteps(st.idle_steps);
+  if (st.last) renderResult(st.last);  // a page reload keeps the last result
+  renderState(st);
+});
+setInterval(() => { if (!busy) refresh(); }, 5000);
+</script>
+</body>
+</html>

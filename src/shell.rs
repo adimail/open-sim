@@ -111,5 +111,7 @@ fn shell() {
     // clean up our program
     log::error!("shell loop exit, destroying servers");
     xns.unregister_server(shch_sid).unwrap();
-    unsafe { xous::destroy_server(shch_sid).unwrap(); }
+    // Safety: the shell loop has exited and the server is unregistered, so no
+    // blocking messages or lent pages remain outstanding.
+    unsafe { xous::destroy_server(shch_sid).unwrap() };
 }

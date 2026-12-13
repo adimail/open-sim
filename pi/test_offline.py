@@ -1,0 +1,92 @@
+"""Offline tests, no board needed:  python -m unittest test_offline -v"""
+import unittest
+
+from milenage import Milenage
+from network import Network, TEST_K, TEST_OP, sqn_bytes
+from login import decode_imsi
+from sim_link import parse_r, SimError
+
+h = bytes.fromhex
+RAND1 = h("23553cbe9637a89d218ae64dae47bf35")
+
+
+class TestSet1(unittest.TestCase):
+    """3GPP TS 35.208 Test Set 1, same values the chip's Rust code passes."""
+
+    def test_all_functions(self):
+        m = Milenage(TEST_K, op=TEST_OP)
+        self.assertEqual(m.opc, h("cd63cb71954a9f4e48a5994e37a02baf"))
+        mac_a, mac_s = m.f1(RAND1, h("ff9bb4d0b607"), h("b9b9"))
+        self.assertEqual(mac_a, h("4a9ffac354dfafb3"))
+        self.assertEqual(mac_s, h("01cfaf9ec4e871e9"))
+        res, ck, ik, ak = m.f2345(RAND1)
+        self.assertEqual(res, h("a54211d5e3ba50bf"))
+        self.assertEqual(ck, h("b40ba9a3c58b2a05bbf0d987b21bf8cb"))
+        self.assertEqual(ik, h("f769bcd751044604127672711c6d3441"))
+        self.assertEqual(ak, h("aa689c648370"))
+        self.assertEqual(m.f5star(RAND1), h("451e8beca43b"))
+
+    def test_opc_constructor(self):
+        a = Milenage(TEST_K, op=TEST_OP)
+        b = Milenage(TEST_K, opc=h("cd63cb71954a9f4e48a5994e37a02baf"))
+        self.assertEqual(a.f2345(RAND1), b.f2345(RAND1))
+
+
+class TestNetwork(unittest.TestCase):
+    def test_matches_rust_gen_auth(self):
+        # from: cargo run --example gen_auth -- 1   (host-tests, Rust Milenage)
+        ch = Network().challenge(sqn=1, rand=RAND1)
+        self.assertEqual(ch.autn, h("aa689c6483718000f48b60145beacf8e"))
+        self.assertEqual(ch.apdu(), "0088008122" + "10" + RAND1.hex() + "10" + "aa689c6483718000f48b60145beacf8e")
+
+    def test_sqn_counts_up(self):
+        n = Network()
+        self.assertEqual([n.challenge().sqn for _ in range(3)], [1, 2, 3])
+
+    def test_resync_accepts_genuine_auts_and_rejects_forged(self):
+        m = Milenage(TEST_K, op=TEST_OP)
+        sqn_ms = sqn_bytes(42)
+        auts = bytes(a ^ b for a, b in zip(sqn_ms, m.f5star(RAND1))) + m.f1(RAND1, sqn_ms, bytes(2))[1]
+        n = Network()
+        self.assertEqual(n.resync(RAND1, auts), 42)
+        self.assertEqual(n.sqn, 42)
+        forged = auts[:-1] + bytes([auts[-1] ^ 1])
+        self.assertIsNone(Network().resync(RAND1, forged))
+
+
+class TestParsing(unittest.TestCase):
+    def test_parse_r(self):
+        self.assertEqual(parse_r("R 9000"), (b"", 0x9000))
+        self.assertEqual(parse_r("R 080910100000000010 9000"), (h("080910100000000010"), 0x9000))
+        with self.assertRaises(SimError):
+            parse_r("ERR bad hex")
+
+    def test_decode_imsi(self):
+        self.assertEqual(decode_imsi(h("080910100000000010")), "001010000000001")
+
+
+class TestGlassBox(unittest.TestCase):
+    def auth(self, **kw):
+        a = dict(rand="00" * 16, autn="11" * 16, sqn=5, sw="9000", key_known=True, highest=None, res=None, auts=None)
+        a.update(kw)
+        return a
+
+    def states(self, a):
+        from glassbox import steps
+        return [s["state"] for s in steps(a)]
+
+    def test_idle(self):
+        self.assertEqual(self.states(None), ["idle"] * 5)
+
+    def test_login(self):
+        self.assertEqual(self.states(self.auth(res="a5" * 8)), ["info", "info", "pass", "pass", "pass"])
+
+    def test_replay(self):
+        self.assertEqual(self.states(self.auth(auts="00" * 14, highest=5)), ["info", "info", "pass", "fail", "fail"])
+
+    def test_fake(self):
+        self.assertEqual(self.states(self.auth(sw="9862")), ["info", "info", "fail", "skip", "fail"])
+
+
+if __name__ == "__main__":
+    unittest.main()

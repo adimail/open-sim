@@ -1,0 +1,442 @@
+//! A tiny USIM (the SIM application on a 3G/4G card), plus the one-line text
+//! protocol the Pi uses. Pure: no Xous/hardware deps, unit-tested on the laptop.
+//!
+//! Protocol (NEXT-STEPS.md B1), one line in, one line out:
+//!   `sim info`         -> `IMSI <imsi> KI_FP <first4>…<last4> SQN <12 hex>`
+//!   `sim apdu <hex>`   -> `R <data hex> <SW>` or `R <SW>` (hex is uppercase, spaces in input ok)
+//!   `sim reset-sqn`    -> `OK`
+//!   bad input          -> `ERR <reason>`
+//!
+//! Keys are the public 3GPP TS 35.208 Test Set 1 values (demo only). Nothing is
+//! stored: SQN lives in RAM and resets on reboot. No ReRAM, keystore or counters.
+
+use super::milenage::Milenage;
+
+// ---- demo keys: 3GPP TS 35.208 Test Set 1 (public test values, not a real SIM) ----
+const TEST_K: [u8; 16] = [
+    0x46, 0x5b, 0x5c, 0xe8, 0xb1, 0x99, 0xb4, 0x9f, 0xaa, 0x5f, 0x0a, 0x2e, 0xe2, 0x38, 0xa6, 0xbc,
+];
+const TEST_OP: [u8; 16] = [
+    0xcd, 0xc2, 0x02, 0xd5, 0x12, 0x3e, 0x20, 0xf6, 0x2b, 0x6d, 0x67, 0x6a, 0xc7, 0x2c, 0xb3, 0x18,
+];
+
+// ---- files (READ-ONLY, in code) ----
+pub const IMSI: &str = "001010000000001";
+pub const FID_MF: u16 = 0x3F00;
+pub const FID_ICCID: u16 = 0x2FE2;
+pub const FID_IMSI: u16 = 0x6F07;
+/// ICCID 8901000000000000001F, nibble-swapped.
+pub const EF_ICCID: [u8; 10] = [0x98, 0x10, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0xF1];
+/// Length 8, then IMSI 001010000000001 (parity nibble 9, digits nibble-swapped).
+pub const EF_IMSI: [u8; 9] = [0x08, 0x09, 0x10, 0x10, 0x00, 0x00, 0x00, 0x00, 0x10];
+
+// ---- status words ----
+pub const SW_OK: u16 = 0x9000;
+pub const SW_WRONG_LENGTH: u16 = 0x6700;
+pub const SW_MAC_FAIL: u16 = 0x9862; // authentication error: fake network
+pub const SW_NO_EF: u16 = 0x6986; // command not allowed: no file selected
+pub const SW_NOT_FOUND: u16 = 0x6A82;
+pub const SW_WRONG_P1P2: u16 = 0x6A86;
+pub const SW_OFFSET: u16 = 0x6B00;
+pub const SW_INS: u16 = 0x6D00; // unknown command
+pub const SW_CLA: u16 = 0x6E00;
+
+const HEX: &[u8; 16] = b"0123456789ABCDEF";
+
+pub fn to_hex(bytes: &[u8]) -> String {
+    let mut s = String::with_capacity(bytes.len() * 2);
+    for b in bytes {
+        s.push(HEX[(b >> 4) as usize] as char);
+        s.push(HEX[(b & 0x0f) as usize] as char);
+    }
+    s
+}
+
+/// Parse hex, ignoring spaces. None if odd length or a non-hex character.
+pub fn from_hex(s: &str) -> Option<Vec<u8>> {
+    let digits: Vec<u8> = s.bytes().filter(|c| !c.is_ascii_whitespace()).collect();
+    if digits.len() % 2 != 0 {
+        return None;
+    }
+    let val = |c: u8| (c as char).to_digit(16).map(|d| d as u8);
+    digits.chunks(2).map(|p| Some(val(p[0])? << 4 | val(p[1])?)).collect()
+}
+
+/// first 4 … last 4 hex characters. Never print a full key outside `trng key`.
+pub fn fingerprint(key: &[u8]) -> String {
+    let hex = to_hex(key).to_lowercase();
+    format!("{}…{}", &hex[..4], &hex[hex.len() - 4..])
+}
+
+fn sqn_to_bytes(v: u64) -> [u8; 6] {
+    let b = v.to_be_bytes();
+    let mut o = [0u8; 6];
+    o.copy_from_slice(&b[2..8]);
+    o
+}
+
+fn sqn_from_bytes(b: &[u8; 6]) -> u64 {
+    let mut o = [0u8; 8];
+    o[2..8].copy_from_slice(b);
+    u64::from_be_bytes(o)
+}
+
+/// Compare without stopping at the first difference.
+fn ct_eq(a: &[u8], b: &[u8]) -> bool {
+    a.len() == b.len() && a.iter().zip(b).fold(0u8, |acc, (x, y)| acc | (x ^ y)) == 0
+}
+
+pub struct Usim {
+    mil: Milenage,
+    ki_fp: String,
+    selected: Option<u16>,
+    /// Highest SQN accepted so far (48-bit). RAM only.
+    sqn_ms: u64,
+}
+
+impl Usim {
+    pub fn new_test_set_1() -> Self {
+        Usim {
+            mil: Milenage::with_op(&TEST_K, &TEST_OP),
+            ki_fp: fingerprint(&TEST_K),
+            selected: None,
+            sqn_ms: 0,
+        }
+    }
+
+    #[allow(dead_code)] // used by tests
+    pub fn sqn_ms(&self) -> u64 { self.sqn_ms }
+
+    pub fn reset_sqn(&mut self) { self.sqn_ms = 0; }
+
+    pub fn info(&self) -> String {
+        format!("IMSI {} KI_FP {} SQN {}", IMSI, self.ki_fp, to_hex(&sqn_to_bytes(self.sqn_ms)))
+    }
+
+    /// Handle the text after the `sim` verb. Always returns exactly one line.
+    pub fn handle_command(&mut self, args: &str) -> String {
+        let args = args.trim();
+        let (sub, rest) = match args.find(' ') {
+            Some(i) => (&args[..i], args[i + 1..].trim()),
+            None => (args, ""),
+        };
+        match sub {
+            "info" => self.info(),
+            "reset-sqn" => {
+                self.reset_sqn();
+                "OK".to_string()
+            }
+            "apdu" => match from_hex(rest) {
+                Some(apdu) if !apdu.is_empty() => format_response(&self.apdu(&apdu)),
+                _ => "ERR bad hex".to_string(),
+            },
+            _ => "sim [info|apdu <hex>|reset-sqn]".to_string(),
+        }
+    }
+
+    /// Process one command APDU. Returns response data followed by the 2-byte status word.
+    pub fn apdu(&mut self, a: &[u8]) -> Vec<u8> {
+        if a.len() < 4 {
+            return sw(SW_WRONG_LENGTH);
+        }
+        let (cla, ins, p1, p2) = (a[0], a[1], a[2], a[3]);
+        if cla != 0x00 {
+            return sw(SW_CLA);
+        }
+        match ins {
+            0xA4 => self.select(p1, p2, &a[4..]),
+            0xB0 => self.read_binary(p1, p2, &a[4..]),
+            0x88 => self.authenticate(p1, p2, &a[4..]),
+            _ => sw(SW_INS),
+        }
+    }
+
+    /// SELECT by file ID: `00 A4 00 04 02 <FID>`.
+    fn select(&mut self, p1: u8, _p2: u8, body: &[u8]) -> Vec<u8> {
+        if p1 != 0x00 {
+            return sw(SW_WRONG_P1P2);
+        }
+        // Lc=02, 2-byte FID, optional Le
+        if body.len() < 3 || body[0] != 0x02 || body.len() > 4 {
+            return sw(SW_WRONG_LENGTH);
+        }
+        let fid = u16::from_be_bytes([body[1], body[2]]);
+        match fid {
+            FID_MF | FID_ICCID | FID_IMSI => {
+                self.selected = Some(fid);
+                sw(SW_OK)
+            }
+            _ => sw(SW_NOT_FOUND),
+        }
+    }
+
+    /// READ BINARY: `00 B0 <offset hi> <offset lo> <Le>`.
+    fn read_binary(&mut self, p1: u8, p2: u8, body: &[u8]) -> Vec<u8> {
+        let data: &[u8] = match self.selected {
+            Some(FID_ICCID) => &EF_ICCID,
+            Some(FID_IMSI) => &EF_IMSI,
+            _ => return sw(SW_NO_EF), // nothing selected, or MF (a folder, not a file)
+        };
+        if p1 & 0x80 != 0 {
+            return sw(SW_WRONG_P1P2); // short-file-ID read: not supported
+        }
+        let offset = ((p1 as usize) << 8) | p2 as usize;
+        if offset >= data.len() {
+            return sw(SW_OFFSET);
+        }
+        let le = match body.first() {
+            None | Some(0) => 256, // Le absent or 00 = "up to 256"
+            Some(&n) => n as usize,
+        };
+        let end = data.len().min(offset + le);
+        let mut out = data[offset..end].to_vec();
+        out.extend_from_slice(&SW_OK.to_be_bytes());
+        out
+    }
+
+    /// AUTHENTICATE (3G context): `00 88 00 81 22 10 <RAND 16> 10 <AUTN 16> [Le]`.
+    fn authenticate(&mut self, p1: u8, p2: u8, body: &[u8]) -> Vec<u8> {
+        if p1 != 0x00 || p2 != 0x81 {
+            return sw(SW_WRONG_P1P2);
+        }
+        if !(body.len() == 35 || body.len() == 36) || body[0] != 0x22 || body[1] != 0x10 || body[18] != 0x10
+        {
+            return sw(SW_WRONG_LENGTH);
+        }
+        let mut rand = [0u8; 16];
+        let mut autn = [0u8; 16];
+        rand.copy_from_slice(&body[2..18]);
+        autn.copy_from_slice(&body[19..35]);
+        self.check_challenge(&rand, &autn)
+    }
+
+    /// AUTN = (SQN xor AK) ‖ AMF ‖ MAC-A.
+    fn check_challenge(&mut self, rand: &[u8; 16], autn: &[u8; 16]) -> Vec<u8> {
+        let v = self.mil.f2345(rand);
+        let mut sqn = [0u8; 6];
+        for i in 0..6 {
+            sqn[i] = autn[i] ^ v.ak[i];
+        }
+        let amf = [autn[6], autn[7]];
+        let (xmac, _) = self.mil.f1(rand, &sqn, &amf);
+
+        // 1. Is the network genuine?
+        if !ct_eq(&xmac, &autn[8..16]) {
+            return sw(SW_MAC_FAIL);
+        }
+
+        // 2. Is the challenge fresh? If not: sync failure, with AUTS so the network can resync.
+        if sqn_from_bytes(&sqn) <= self.sqn_ms {
+            let sqn_ms = sqn_to_bytes(self.sqn_ms);
+            let ak_star = self.mil.f5star(rand);
+            let (_, mac_s) = self.mil.f1(rand, &sqn_ms, &[0x00, 0x00]);
+            let mut out = vec![0xDC, 0x0E];
+            for i in 0..6 {
+                out.push(sqn_ms[i] ^ ak_star[i]);
+            }
+            out.extend_from_slice(&mac_s);
+            out.extend_from_slice(&SW_OK.to_be_bytes());
+            return out;
+        }
+
+        // 3. Accept: remember SQN, answer RES, CK, IK.
+        self.sqn_ms = sqn_from_bytes(&sqn);
+        let mut out = vec![0xDB, 0x08];
+        out.extend_from_slice(&v.res);
+        out.push(0x10);
+        out.extend_from_slice(&v.ck);
+        out.push(0x10);
+        out.extend_from_slice(&v.ik);
+        out.extend_from_slice(&SW_OK.to_be_bytes());
+        out
+    }
+}
+
+fn sw(code: u16) -> Vec<u8> { code.to_be_bytes().to_vec() }
+
+/// What the SIM's own OLED should say after a reply (ASCII only: the screen font has no emoji).
+/// None = leave the screen alone (e.g. SELECT / READ BINARY).
+pub fn screen_message(reply: &str) -> Option<&'static str> {
+    if reply.starts_with("R DB08") {
+        Some("LOGIN OK network verified")
+    } else if reply == "R 9862" {
+        Some("FAKE NETWORK BLOCKED")
+    } else if reply.starts_with("R DC0E") {
+        Some("REPLAY BLOCKED")
+    } else {
+        None
+    }
+}
+
+/// `R <data> <SW>`, or `R <SW>` when there is no data.
+pub fn format_response(resp: &[u8]) -> String {
+    let n = resp.len();
+    if n <= 2 {
+        format!("R {}", to_hex(resp))
+    } else {
+        format!("R {} {}", to_hex(&resp[..n - 2]), to_hex(&resp[n - 2..]))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn hx(s: &str) -> Vec<u8> { from_hex(s).unwrap() }
+
+    /// Network side, built from Milenage directly: AUTN for a given SQN.
+    fn make_autn(m: &Milenage, rand: &[u8; 16], sqn: u64, amf: [u8; 2]) -> [u8; 16] {
+        let sqn_b = sqn_to_bytes(sqn);
+        let v = m.f2345(rand);
+        let (mac_a, _) = m.f1(rand, &sqn_b, &amf);
+        let mut autn = [0u8; 16];
+        for i in 0..6 {
+            autn[i] = sqn_b[i] ^ v.ak[i];
+        }
+        autn[6..8].copy_from_slice(&amf);
+        autn[8..16].copy_from_slice(&mac_a);
+        autn
+    }
+
+    fn auth_apdu(rand: &[u8; 16], autn: &[u8; 16]) -> String {
+        format!("00880081 22 10{} 10{}", to_hex(rand), to_hex(autn))
+    }
+
+    const RAND1: &str = "23553cbe9637a89d218ae64dae47bf35";
+
+    #[test]
+    fn select_and_read_imsi() {
+        let mut s = Usim::new_test_set_1();
+        assert_eq!(s.handle_command("apdu 00A4000402 6F07"), "R 9000");
+        assert_eq!(s.handle_command("apdu 00B0000009"), "R 080910100000000010 9000");
+    }
+
+    #[test]
+    fn select_and_read_iccid() {
+        let mut s = Usim::new_test_set_1();
+        assert_eq!(s.handle_command("apdu 00A40004022FE2"), "R 9000");
+        assert_eq!(s.handle_command("apdu 00B000000A"), "R 981000000000000000F1 9000");
+        // offset read: last 2 bytes
+        assert_eq!(s.handle_command("apdu 00B0000802"), "R 00F1 9000");
+    }
+
+    #[test]
+    fn errors() {
+        let mut s = Usim::new_test_set_1();
+        assert_eq!(s.handle_command("apdu 00B0000009"), "R 6986"); // nothing selected
+        assert_eq!(s.handle_command("apdu 00A40004021234"), "R 6A82"); // unknown file
+        assert_eq!(s.handle_command("apdu 00A40004023F00"), "R 9000"); // MF selects...
+        assert_eq!(s.handle_command("apdu 00B0000009"), "R 6986"); // ...but is a folder
+        assert_eq!(s.handle_command("apdu 00CA000000"), "R 6D00"); // unknown INS
+        assert_eq!(s.handle_command("apdu A0A40004026F07"), "R 6E00"); // wrong class
+        assert_eq!(s.handle_command("apdu 00A4"), "R 6700"); // too short
+        assert_eq!(s.handle_command("apdu 0G"), "ERR bad hex");
+        assert_eq!(s.handle_command("apdu 123"), "ERR bad hex");
+        assert_eq!(s.handle_command("apdu"), "ERR bad hex");
+        assert_eq!(s.handle_command("foo"), "sim [info|apdu <hex>|reset-sqn]");
+    }
+
+    #[test]
+    fn info_line() {
+        let s = Usim::new_test_set_1();
+        assert_eq!(s.info(), "IMSI 001010000000001 KI_FP 465b…a6bc SQN 000000000000");
+    }
+
+    /// Test Set 1 challenge end to end: SIM answers with the spec's RES, CK, IK.
+    #[test]
+    fn good_login_test_set_1() {
+        let mut s = Usim::new_test_set_1();
+        let m = Milenage::with_op(&TEST_K, &TEST_OP);
+        let rand: [u8; 16] = hx(RAND1).try_into().unwrap();
+        let autn = make_autn(&m, &rand, 0xff9bb4d0b607, [0xb9, 0xb9]);
+        let r = s.handle_command(&format!("apdu {}", auth_apdu(&rand, &autn)));
+        assert_eq!(
+            r,
+            "R DB08A54211D5E3BA50BF10B40BA9A3C58B2A05BBF0D987B21BF8CB10F769BCD751044604127672711C6D3441 9000"
+        );
+        assert_eq!(s.sqn_ms(), 0xff9bb4d0b607);
+    }
+
+    #[test]
+    fn fake_network_rejected() {
+        let mut s = Usim::new_test_set_1();
+        let m = Milenage::with_op(&TEST_K, &TEST_OP);
+        let rand: [u8; 16] = hx(RAND1).try_into().unwrap();
+        let mut autn = make_autn(&m, &rand, 1, [0x80, 0x00]);
+        autn[15] ^= 0x01; // flip one MAC bit
+        assert_eq!(s.handle_command(&format!("apdu {}", auth_apdu(&rand, &autn))), "R 9862");
+        assert_eq!(s.sqn_ms(), 0, "a rejected challenge must not move SQN");
+    }
+
+    #[test]
+    fn wrong_key_network_rejected() {
+        let mut s = Usim::new_test_set_1();
+        let mut other_k = TEST_K;
+        other_k[0] ^= 0xff;
+        let m = Milenage::with_op(&other_k, &TEST_OP);
+        let rand: [u8; 16] = hx(RAND1).try_into().unwrap();
+        let autn = make_autn(&m, &rand, 1, [0x80, 0x00]);
+        assert_eq!(s.handle_command(&format!("apdu {}", auth_apdu(&rand, &autn))), "R 9862");
+    }
+
+    #[test]
+    fn replay_gives_sync_failure_with_valid_auts() {
+        let mut s = Usim::new_test_set_1();
+        let m = Milenage::with_op(&TEST_K, &TEST_OP);
+        let rand: [u8; 16] = hx(RAND1).try_into().unwrap();
+        let autn = make_autn(&m, &rand, 5, [0x80, 0x00]);
+        let cmd = format!("apdu {}", auth_apdu(&rand, &autn));
+        assert!(s.handle_command(&cmd).starts_with("R DB08"));
+        // same challenge again
+        let r = s.handle_command(&cmd);
+        assert!(r.starts_with("R DC0E") && r.ends_with(" 9000"), "{}", r);
+        // network side checks AUTS: SQN_ms = (AUTS[0..6] xor AK*), MAC-S over AMF 0000
+        let resp = from_hex(&r[2..]).unwrap();
+        let auts = &resp[2..16];
+        let ak_star = m.f5star(&rand);
+        let mut sqn_ms = [0u8; 6];
+        for i in 0..6 {
+            sqn_ms[i] = auts[i] ^ ak_star[i];
+        }
+        assert_eq!(sqn_from_bytes(&sqn_ms), 5);
+        assert_eq!(&auts[6..14], &m.f1(&rand, &sqn_ms, &[0, 0]).1);
+        // older SQN is also refused; newer is accepted
+        let old = make_autn(&m, &rand, 4, [0x80, 0x00]);
+        assert!(s.handle_command(&format!("apdu {}", auth_apdu(&rand, &old))).starts_with("R DC0E"));
+        let new = make_autn(&m, &rand, 6, [0x80, 0x00]);
+        assert!(s.handle_command(&format!("apdu {}", auth_apdu(&rand, &new))).starts_with("R DB08"));
+    }
+
+    #[test]
+    fn reset_sqn() {
+        let mut s = Usim::new_test_set_1();
+        let m = Milenage::with_op(&TEST_K, &TEST_OP);
+        let rand: [u8; 16] = hx(RAND1).try_into().unwrap();
+        let cmd = format!("apdu {}", auth_apdu(&rand, &make_autn(&m, &rand, 3, [0x80, 0x00])));
+        assert!(s.handle_command(&cmd).starts_with("R DB08"));
+        assert_eq!(s.handle_command("reset-sqn"), "OK");
+        assert!(s.handle_command(&cmd).starts_with("R DB08"));
+    }
+
+    #[test]
+    fn screen_messages() {
+        assert_eq!(screen_message("R DB08A542 9000"), Some("LOGIN OK network verified"));
+        assert_eq!(screen_message("R 9862"), Some("FAKE NETWORK BLOCKED"));
+        assert_eq!(screen_message("R DC0E1234 9000"), Some("REPLAY BLOCKED"));
+        assert_eq!(screen_message("R 9000"), None);
+        assert_eq!(screen_message("R 080910100000000010 9000"), None);
+        // every message fits the big font: 4 lines of 10 characters
+        for m in ["LOGIN OK network verified", "FAKE NETWORK BLOCKED", "REPLAY BLOCKED"] {
+            assert!(m.is_ascii());
+            assert!(m.split(' ').all(|w| w.len() <= 10));
+        }
+    }
+
+    #[test]
+    fn hex_helpers() {
+        assert_eq!(to_hex(&[0x00, 0x0f, 0xa5]), "000FA5");
+        assert_eq!(from_hex("00 0f A5"), Some(vec![0x00, 0x0f, 0xa5]));
+        assert_eq!(format_response(&[0x90, 0x00]), "R 9000");
+        assert_eq!(format_response(&[0x01, 0x90, 0x00]), "R 01 9000");
+    }
+}
