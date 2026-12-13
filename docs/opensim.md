@@ -1,0 +1,89 @@
+# Open SIM: the premise
+
+_As of 13 Dec 2026_
+
+Every phone and connected device proves who it is to a mobile network with a secret key held on a SIM. Nobody outside a few manufacturers can inspect the chips that hold those keys. Open SIM asks one question: can the SIM's job run on silicon whose design is published, so that anyone can check what is holding the key instead of having to trust it?
+
+## What a SIM does
+
+A SIM is a tiny computer under the gold contacts. It holds a secret key, **Ki**, and the operator keeps a copy of the same key. The key never travels over the air.
+
+When a device joins the network:
+
+1. The device says which subscriber it is (its IMSI).
+2. The network sends a random challenge (**RAND**) and a proof that it is the real network (**AUTN**).
+3. The SIM checks AUTN and refuses a fake or replayed one.
+4. The SIM computes an answer (**RES**) from RAND and Ki.
+5. The network computes the same answer. If the two match, the device is let in.
+
+The maths is a standard recipe called **Milenage** (3GPP TS 35.206), built on AES-128. A sequence number (SQN) stops an old challenge from being replayed.
+
+## The trust problem
+
+- **SIM chips are closed.** A handful of companies make them. Their chip designs and software are secret, so users, companies and operators must trust the maker.
+- **That trust has been broken before.**
+  - 2015: The Intercept reported that the NSA and GCHQ stole SIM keys from Gemalto, the largest SIM maker.
+  - 2019: the Simjacker attack used hidden SMS messages to make some SIMs report a phone's location.
+- **Private networks feel it most.** Factories, ports, campuses and labs now run their own 4G/5G networks and issue their own SIMs. They choose the keys, but they still trust a chip they cannot check.
+- **SIMs are becoming software.** eSIMs, SoftSIMs and integrated SIMs move the SIM's logic onto general processors. If a SIM is just software, the question becomes which silicon that software runs on, and whether anyone can verify it.
+
+## Open, verifiable silicon
+
+The **Baochip-1x** (on the **Dabao** board, from CrossBar) is a microcontroller whose design is published down to the RTL. Its pitch is "verifiable down to the silicon". It offers the pieces a SIM needs:
+
+| Part of the chip                        | Why it matters for a SIM                                                      |
+| --------------------------------------- | ----------------------------------------------------------------------------- |
+| BIO (4 small pin processors at 700 MHz) | Exact timing for the ISO 7816 SIM wire protocol                               |
+| AES hardware                            | The basis of Milenage                                                         |
+| On-chip ReRAM                           | Storage for keys and the anti-replay counter                                  |
+| MMU + Xous OS (Rust)                    | Keeps the process holding the key apart from code that reads outside messages |
+| Published RTL + IRIS (infrared imaging) | Lets anyone compare the physical chip with its published design               |
+
+The premise: if the code, the protocol and the chip design are all open, a SIM's key can sit in hardware anyone can inspect.
+
+## What already exists
+
+Open SIM software exists, and microcontrollers already act as SIMs, but always on chips nobody can inspect.
+
+| Project          | Who                 | What it is                                            | What stays closed          |
+| ---------------- | ------------------- | ----------------------------------------------------- | -------------------------- |
+| sysmoISIM        | sysmocom            | Programmable SIM cards you load your own keys onto    | Chip and OS                |
+| onomondo-uicc    | Onomondo + sysmocom | A full SIM written as software (GPL-3)                | The chip it runs on        |
+| SoftSIM          | Onomondo            | Commercial SIM inside an IoT modem's processor        | Modem chips                |
+| SIMtrace2 cardem | Osmocom             | Board that stands in for a SIM; a PC answers commands | Key and logic live on a PC |
+| esp32-euicc      | Yangyu Chen         | ESP32-S3 acting as an eSIM, in Rust (MIT)             | The ESP32's design         |
+| SIMulator        | SBA Research        | Pi Pico that watches and relays SIM traffic           | Relays only; not a SIM     |
+| TROPIC01         | Tropic Square       | Auditable open-design security chip                   | Not a SIM                  |
+| OpenTitan        | lowRISC             | Open security-chip design                             | A foundation, not a SIM    |
+
+The gap: a SIM whose logic and key run inside a chip whose design is published. We found none, but this still needs confirming before any "first" claim.
+
+## Honest limits
+
+- **Inspectable is not unhackable.** A prototype in developer mode is not a certified SIM, and the chip's AES has only basic side-channel protection.
+- **Test networks only.** The work targets the official test network code MCC/MNC 001/01, not public operators.
+- **Not every block is open.** CrossBar states that some third-party blocks on the chip are closed.
+- **The SIM is one link.** The phone's own chips and the network's weaknesses remain.
+
+## Who cares
+
+| Group                                | Why                                                                    |
+| ------------------------------------ | ---------------------------------------------------------------------- |
+| Private 4G/5G networks               | They issue their own SIMs and could verify the chip holding their keys |
+| Telecom security researchers         | A fully inspectable SIM to study                                       |
+| Governments and high-assurance users | Verifiable, sovereign telecom parts                                    |
+| IoT device makers                    | Integrated SIMs put the SIM on the device's main chip                  |
+
+Consumer phones and public operators are out of reach in the near term: they need GSMA and Common Criteria certification.
+
+## Context
+
+This premise comes from the **CrossBar Dabao Open Hardware Hackathon**. Submissions are due Tue 15 Dec 2026, 9 pm ET; results are announced 18 Dec. Judging weighs whether it works, whether it is new and open, and how well it uses the chip's own features.
+
+## Sources
+
+- [CrossBar Dabao Hackathon](https://crossbar-inc.com/pages/dabao-hackathon) · [Baochip](https://www.baochip.com/) · [xous-core](https://github.com/betrusted-io/xous-core)
+- [onomondo-uicc](https://github.com/onomondo/onomondo-uicc) · [Onomondo SoftSIM](https://onomondo.com/product/softsim/) · [SIMtrace2 Cardem](https://www.osmocom.org/projects/simtrace2/wiki/Cardem)
+- [esp32-euicc article](https://pasqualepillitteri.it/en/news/40180/esp32-euicc-open-source-esim-esp32-s3) · [SIMulator paper](https://arxiv.org/pdf/2506.20800) · [TROPIC01](https://tropicsquare.com/tropic01)
+- Standards: ISO/IEC 7816-3, ETSI TS 102 221, 3GPP TS 31.102, 3GPP TS 35.206–35.208
+- Gemalto key theft (The Intercept, 2015) and Simjacker (AdaptiveMobile, 2019): links still to add
