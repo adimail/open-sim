@@ -10,6 +10,8 @@
 //!   `sim detect`       -> same line as `sim info`; also tells the OLED "SIM READY"
 //!   `sim imsi <15 digits>` -> `OK`: the station writes the subscriber number (RAM only)
 //!   `sim summary`      -> `S OK <n> MAC <n> REPLAY <n>`: the SIM's own counts since the current key
+//!   `sim screen`       -> `SCREEN <DRAWN|NOPANEL|NONE> <text>`: what the SIM last put on its OLED
+//!                         (handled in sim_cmd.rs, which owns the screen; formatted by `screen_reply`)
 //!   bad input          -> `ERR <reason>`
 //!
 //! At boot the key is the public 3GPP TS 35.208 Test Set 1 value. `sim provision` replaces
@@ -66,7 +68,7 @@ pub const SW_CLA: u16 = 0x6E00;
 
 const HEX: &[u8; 16] = b"0123456789ABCDEF";
 
-pub const USAGE: &str = "sim [info|detect|apdu <hex>|reset-sqn|provision|test-key|imsi <15 digits>|summary]";
+pub const USAGE: &str = "sim [info|detect|apdu <hex>|reset-sqn|provision|test-key|imsi <15 digits>|summary|screen]";
 
 pub fn to_hex(bytes: &[u8]) -> String {
     let mut s = String::with_capacity(bytes.len() * 2);
@@ -389,6 +391,15 @@ pub fn screen_message(args: &str, reply: &str) -> Option<String> {
     }
 }
 
+/// Reply to `sim screen`: the text the SIM last chose for its OLED, and whether the panel
+/// acknowledged it (DRAWN) or no screen answered on I2C (NOPANEL). NONE before the first message.
+pub fn screen_reply(text: Option<&str>, drawn: bool) -> String {
+    match text {
+        None => "SCREEN NONE -".to_string(),
+        Some(t) => format!("SCREEN {} {}", if drawn { "DRAWN" } else { "NOPANEL" }, t),
+    }
+}
+
 /// `R <data> <SW>`, or `R <SW>` when there is no data.
 pub fn format_response(resp: &[u8]) -> String {
     let n = resp.len();
@@ -641,6 +652,15 @@ mod tests {
             }
         }
         lines
+    }
+
+    #[test]
+    fn screen_readback() {
+        assert_eq!(screen_reply(None, false), "SCREEN NONE -");
+        assert_eq!(screen_reply(Some("REPLAY BLOCKED"), true), "SCREEN DRAWN REPLAY BLOCKED");
+        assert_eq!(screen_reply(Some("REPLAY BLOCKED"), false), "SCREEN NOPANEL REPLAY BLOCKED");
+        // reading the screen back must not change it
+        assert_eq!(screen_message("screen", "SCREEN DRAWN REPLAY BLOCKED"), None);
     }
 
     #[test]
