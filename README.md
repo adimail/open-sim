@@ -67,13 +67,14 @@ A private network needs to give each SIM a secret key and keep a copy in its aut
 
 ```
  1. BORN     sim provision    The chip's hardware random generator (TRNG) makes a fresh 128-bit key.
-                              It stays in the chip's RAM.
+                              It stays in the chip: saved only wrapped by the chip's own key.
  2. SEALED   PROV KI_FP 1a2b3c SEALED 9F…   The key leaves only encrypted with the operator's
                               transport key (AES), plus its fingerprint. Never in the clear.
  3. INSTALLED                 The network unseals it, checks the fingerprint matches, and keeps it
                               in its authentication centre.
  4. PROVEN                    A login with the new key succeeds; the old key is now refused.
- 5. RETIRED  sim test-key     (or a reboot) The key is gone: it was only ever in RAM.
+ 5. RETIRED  sim test-key     The saved copy is wiped and the SIM is blank again. Until then it
+                              survives power-off (key, IMSI and replay counter).
 ```
 
 | Rule | How |
@@ -94,6 +95,7 @@ The dashboard also shows **"Inside the SIM"**: the five steps of each authentica
 **On the chip** (`src/cmds/sim_cmd/`, Rust on the Xous OS):
 - `milenage.rs`: 3GPP TS 35.206 Milenage (f1, f1\*, f2–f5, f5\*), using the Baochip's **hardware AES**.
 - `keys.rs`: key check value (fingerprint) and sealing of a new key for the operator.
+- `persist.rs`: what the SIM keeps through power-off (two 32-byte keystore app slots: IMSI + replay counter, and the wrapped key).
 - `usim.rs`: a small USIM: read-only files (MF `3F00`, EF_ICCID `2FE2`, EF_IMSI `6F07`), APDUs SELECT `A4` / READ BINARY `B0` / AUTHENTICATE `88`, MAC check, SQN replay check, AUTS resync.
 - `sim_cmd.rs`: the `sim` console command, and the verdict on the OLED (`oled.rs`, SSD1306 128×64 on I2C, PB11/PB12).
 - `sim_cmd.rs` also runs `sim provision`: 128 bits from the chip's hardware TRNG become the SIM's new key.
@@ -114,7 +116,7 @@ The dashboard also shows **"Inside the SIM"**: the five steps of each authentica
 | `sim provision` | `PROV KI_FP <6 hex> SEALED <32 hex>`: new key from the TRNG, sealed for the operator |
 | `sim test-key` | `OK`: back to the public test key, IMSI and counts |
 | `sim detect` | same as `sim info`; the SIM shows `SIM READY` on its screen |
-| `sim imsi <15 digits>` | `OK`: the station writes the subscriber number (RAM only) |
+| `sim imsi <15 digits>` | `OK`: the station writes the subscriber number (saved with a chip-made key) |
 | `sim summary` | `S OK <n> MAC <n> REPLAY <n>`: the SIM's own counts since its current key |
 | bad input | `ERR bad hex` |
 
@@ -143,7 +145,7 @@ A SIM's whole job is to guard one secret. On a commercial SIM you trust the vend
 | Xous OS (Rust, MMU) | The SIM runs as a Rust app on an open microkernel | ✅ on the board |
 | I2C + OLED | The SIM's own verdict screen: the Pi can't fake what it says | ✅ on the board |
 | MMU key isolation | Ki and Milenage in their own Xous server, so the shell never sees the key | ⏭ next |
-| ReRAM / key store | Keep the key and anti-replay counter across reboots | ⏭ planned (today: RAM only, by choice) |
+| ReRAM + keystore | Keep the key, IMSI and anti-replay counter through power-off; the key is stored only wrapped (AES key wrap under a key derived from the chip's root secret) | ✅ code done, host-tested; on-board check pending |
 | BIO | The real ISO 7816 SIM wire in place of USB | ⏭ stretch |
 
 The point isn't that this chip is unhackable. It's that **every layer a SIM depends on can be inspected**: no other SIM we know of runs on a chip like that.
@@ -164,8 +166,8 @@ Both implementations (chip Rust and Pi Python) reproduce **3GPP TS 35.208 Test S
 | f5 (AK) / f5\* (AK\*) | `aa689c648370` / `451e8beca43b` |
 
 - **On the real chip** with its hardware AES, this challenge returns exactly `DB08 A54211D5E3BA50BF 10 B40BA9A3…F8CB 10 F769BCD7…3441`.
-- **Laptop tests:** `cd host-tests && cargo test`: 23/23 (the chip's own source files, compiled for the laptop), including the full key lifecycle and the station commands.
-- **Python tests:** `cd pi && uv run python -m unittest test_offline`: 24/24, including "Python AUTN = Rust AUTN", unsealing a chip-made key and the whole provisioning bench.
+- **Laptop tests:** `cd host-tests && cargo test`: 29/29 (the chip's own source files, compiled for the laptop), including the full key lifecycle and the station commands.
+- **Python tests:** `cd pi && uv run python -m unittest test_offline`: 29/29, including "Python AUTN = Rust AUTN", unsealing a chip-made key and the whole provisioning bench.
 - **Stress:** 10 rounds of login + replay + fake on the chip, all correct, 30 OLED updates.
 
 ---
@@ -203,7 +205,7 @@ Everything in `pi/` also runs on a laptop: `python login.py --port COM8 all` (Wi
 
 - **Developer-mode board.** At boot the key is the **public 3GPP test value**. `sim provision` replaces it with a key the chip makes itself.
 - **Demo transport key.** The key that seals a new SIM key (`OpenSIM-demo-KT1`) is public in this repo, so here it protects nothing. A real operator would load its own transport key into the chip's key store, or use a key exchange.
-- **RAM only.** A chip-made key and the SQN are lost when the chip restarts (the network resyncs automatically). Nothing is written to ReRAM, the key store or one-way counters.
+- **Saved in app slots, not hardware key slots.** The key survives power-off in two of the keystore's application slots in RRAM, wrapped by the chip. On a developer-mode board the chip's root secret is not locked down, so this protects less than on a sealed chip. One-way counters are never written. Session counts (accepted, refused) start again at 0 after power-off.
 - **One board.** Every "new SIM" on the bench is the same Dabao, retired and issued again.
 - **One process.** Today the key lives in the shell app's process. Moving it into its own Xous server (MMU isolation) is the next step.
 - **USB, not the SIM wire.** The Pi talks to the SIM over USB serial with the **same APDUs** a phone sends over the ISO 7816 contacts. Driving the real SIM wire with the chip's BIO pin-processors is the next step.

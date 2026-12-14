@@ -10,5 +10,8 @@ pub mod keys;
 #[path = "../../src/cmds/sim_cmd/milenage.rs"]
 pub mod milenage;
 
+#[path = "../../src/cmds/sim_cmd/persist.rs"]
+pub mod persist;
+
 #[path = "../../src/cmds/sim_cmd/usim.rs"]
 pub mod usim;

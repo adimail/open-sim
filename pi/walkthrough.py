@@ -52,7 +52,7 @@ def parse_info(line: str) -> dict:
     p = line.split()
     d = dict(zip(p[0::2], p[1::2]))
     return dict(imsi=d.get("IMSI"), fp=d.get("KI_FP"), sqn=int(d["SQN"], 16) if "SQN" in d else None,
-                key=d.get("KEY"))
+                key=d.get("KEY"), saved=d.get("SAVED") == "yes")
 
 
 ORIGIN = {"test": "public 3GPP test key", "chip": "made inside the chip"}

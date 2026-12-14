@@ -4,6 +4,7 @@
 
 mod keys;
 mod milenage;
+mod persist;
 mod usim;
 
 use super::oled::Oled;
@@ -18,6 +19,13 @@ pub struct SimCmd {
     /// What the SIM last chose to show, and whether the panel acknowledged it (`sim screen`).
     last_screen: Option<String>,
     screen_drawn: bool,
+    /// The keystore: app slots in on-chip RRAM, and wrapping under the chip's root secret.
+    /// Connected on the first command (not at shell start-up), then reused.
+    #[cfg(feature = "board-dabao")]
+    store: Option<keystore::Keystore>,
+    loaded: bool,
+    /// Whether the current chip-made key is saved and will survive power-off.
+    saved: bool,
 }
 
 impl SimCmd {
@@ -27,6 +35,10 @@ impl SimCmd {
             oled_tried: false,
             last_screen: None,
             screen_drawn: false,
+            #[cfg(feature = "board-dabao")]
+            store: None,
+            loaded: false,
+            saved: false,
         } }
 
     /// Draw on the OLED. True if the panel acknowledged every byte.
@@ -48,6 +60,75 @@ impl SimCmd {
     }
 }
 
+/// Power-off survival: the SIM's key, IMSI and replay counter in two keystore app slots.
+/// The slot format is in `persist.rs`; the key is only ever stored wrapped by the chip.
+#[cfg(feature = "board-dabao")]
+impl SimCmd {
+    fn store(&mut self) -> &keystore::Keystore {
+        self.store.get_or_insert_with(|| {
+            let xns = xous_names::XousNames::new().unwrap();
+            keystore::Keystore::new_key(&xns, "opensim-ki")
+        })
+    }
+
+    /// Once, on the first command after boot: bring back a saved SIM, if there is one.
+    fn load(&mut self) {
+        if self.loaded {
+            return;
+        }
+        self.loaded = true;
+        let (head, key) = {
+            let ks = self.store();
+            (ks.read_app_key(persist::HEAD_SLOT), ks.read_app_key(persist::KEY_SLOT))
+        };
+        let (Ok(head), Ok(key)) = (head, key) else { return };
+        let (Some(head), Some(wrapped)) = (persist::decode_head(&head), persist::decode_key(&key)) else { return };
+        match self.store().unwrap_key(wrapped, 16) {
+            Ok(mut ki) if ki.len() == 16 => {
+                let k: [u8; 16] = ki[..].try_into().unwrap();
+                if let Some(u) = usim::Usim::restore(&k, &head.imsi, head.sqn) {
+                    self.usim = u;
+                    self.saved = true;
+                    log::info!("sim: restored saved SIM {}", head.imsi);
+                }
+                for b in ki.iter_mut() {
+                    unsafe { core::ptr::write_volatile(b, 0) };
+                }
+            }
+            _ => log::warn!("sim: saved key did not unwrap on this chip; staying on the test key"),
+        }
+    }
+
+    /// Save a newly made key (wrapped) and the SIM's identity. False if anything failed.
+    fn save_key(&mut self, ki: &[u8; 16]) -> bool {
+        let Ok(wrapped) = self.store().wrap_key(ki) else { return false };
+        let Some(slot) = persist::encode_key(&wrapped) else { return false };
+        self.store().write_app_key(persist::KEY_SLOT, &slot).is_ok() && self.save_head()
+    }
+
+    fn save_head(&mut self) -> bool {
+        let Some(head) = persist::encode_head(self.usim.imsi(), self.usim.sqn_ms()) else { return false };
+        self.store().write_app_key(persist::HEAD_SLOT, &head).is_ok()
+    }
+
+    /// Retire: wipe the header first, so a half-done wipe can never bring the key back.
+    fn wipe(&mut self) {
+        let a = self.store().write_app_key(persist::HEAD_SLOT, &persist::WIPED);
+        let b = self.store().write_app_key(persist::KEY_SLOT, &persist::WIPED);
+        if a.is_err() || b.is_err() {
+            log::warn!("sim: wiping saved slots failed");
+        }
+    }
+}
+
+#[cfg(not(feature = "board-dabao"))]
+impl SimCmd {
+    fn load(&mut self) { self.loaded = true; }
+    fn save_key(&mut self, _ki: &[u8; 16]) -> bool { false }
+    fn save_head(&mut self) -> bool { false }
+    fn wipe(&mut self) {}
+}
+
 impl<'a> ShellCmdApi<'a> for SimCmd {
     cmd_api!(sim);
 
@@ -55,8 +136,10 @@ impl<'a> ShellCmdApi<'a> for SimCmd {
         if args.trim() == "screen" {
             return Ok(Some(usim::screen_reply(self.last_screen.as_deref(), self.screen_drawn)));
         }
+        self.load();
+        let before = (self.usim.imsi().to_string(), self.usim.sqn_ms());
         let reply = if args.trim() == "provision" {
-            // The key is born here, from the chip's hardware TRNG, and stays in RAM.
+            // The key is born here, from the chip's hardware TRNG. It is saved only wrapped by the chip.
             // Only its fingerprint and a sealed copy (for the operator) are printed.
             let mut words = [0u32; 4];
             match env.trng.fill_buf(&mut words) {
@@ -66,6 +149,12 @@ impl<'a> ShellCmdApi<'a> for SimCmd {
                         ki[i * 4..i * 4 + 4].copy_from_slice(&w.to_le_bytes());
                     }
                     let line = self.usim.provision(&ki);
+                    if line.starts_with("PROV ") {
+                        self.saved = self.save_key(&ki);
+                        if !self.saved {
+                            self.wipe(); // never leave an older saved key to come back at power-on
+                        }
+                    }
                     // best-effort wipe of the stack copies (the live key is inside the AES cipher)
                     for b in ki.iter_mut() {
                         unsafe { core::ptr::write_volatile(b, 0) };
@@ -81,7 +170,18 @@ impl<'a> ShellCmdApi<'a> for SimCmd {
                 }
             }
         } else {
-            self.usim.handle_command(&args)
+            let mut reply = self.usim.handle_command(&args);
+            if args.trim() == "test-key" {
+                self.wipe();
+                self.saved = false;
+            } else if self.saved && (self.usim.imsi(), self.usim.sqn_ms()) != (before.0.as_str(), before.1) {
+                // new IMSI, or an accepted login moved the replay counter: keep the copy current
+                self.saved = self.save_head();
+            }
+            if reply.starts_with("IMSI ") {
+                reply.push_str(if self.saved { " SAVED yes" } else { " SAVED no" });
+            }
+            reply
         };
         // The SIM shows its own verdict, so the Pi cannot fake it.
         // No screen attached: skip silently, the reply must stay exactly one line for the Pi.

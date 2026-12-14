@@ -127,7 +127,7 @@ pub struct Usim {
     n_mac: u32,
     n_replay: u32,
     selected: Option<u16>,
-    /// Highest SQN accepted so far (48-bit). RAM only.
+    /// Highest SQN accepted so far (48-bit). Saved with a chip-made key (`persist.rs`).
     sqn_ms: u64,
 }
 
@@ -147,7 +147,6 @@ impl Usim {
         }
     }
 
-    #[allow(dead_code)] // used by tests
     pub fn sqn_ms(&self) -> u64 { self.sqn_ms }
 
     pub fn reset_sqn(&mut self) { self.sqn_ms = 0; }
@@ -185,6 +184,22 @@ impl Usim {
         let sealed = keys::seal(&keys::DEMO_TRANSPORT_KEY, ki);
         format!("PROV KI_FP {} SEALED {}", self.ki_fp, to_hex(&sealed))
     }
+
+    /// Rebuild a SIM from what it saved before power-off (see `persist.rs`): its chip-made
+    /// key, its IMSI and its replay counter. The session counts start again from 0.
+    pub fn restore(ki: &[u8; 16], imsi: &str, sqn: u64) -> Option<Usim> {
+        let ef_imsi = imsi_to_ef(imsi)?;
+        let mut u = Usim::new_test_set_1();
+        u.mil = Milenage::with_op(ki, &TEST_OP);
+        u.ki_fp = keys::fingerprint(ki);
+        u.key_source = KeySource::Chip;
+        u.imsi = imsi.to_string();
+        u.ef_imsi = ef_imsi;
+        u.sqn_ms = sqn;
+        Some(u)
+    }
+
+    pub fn imsi(&self) -> &str { &self.imsi }
 
     /// Forget the chip-made key and go back to the public Test Set 1 key.
     pub fn use_test_key(&mut self) { *self = Usim::new_test_set_1(); }
@@ -523,6 +538,30 @@ mod tests {
         assert_eq!(s.key_source(), KeySource::Test);
         let again = make_autn(&old_net, &rand, 1, [0x80, 0x00]);
         assert!(s.handle_command(&format!("apdu {}", auth_apdu(&rand, &again))).starts_with("R DB08"));
+    }
+
+    /// Power-off: a SIM rebuilt from its saved key, IMSI and SQN behaves exactly like the
+    /// original, including refusing a challenge it accepted before the power cycle.
+    #[test]
+    fn restore_after_power_off() {
+        let ki: [u8; 16] = core::array::from_fn(|i| (i as u8).wrapping_mul(53).wrapping_add(9));
+        let mut s = Usim::new_test_set_1();
+        s.provision(&ki);
+        assert_eq!(s.handle_command("imsi 001010000000007"), "OK");
+        let net = Milenage::with_op(&ki, &TEST_OP);
+        let rand: [u8; 16] = hx(RAND1).try_into().unwrap();
+        let used = format!("apdu {}", auth_apdu(&rand, &make_autn(&net, &rand, 9, [0x80, 0x00])));
+        assert!(s.handle_command(&used).starts_with("R DB08"));
+
+        let mut r = Usim::restore(&ki, s.imsi(), s.sqn_ms()).unwrap();
+        assert_eq!(r.info(), s.info());
+        assert_eq!(r.key_source(), KeySource::Chip);
+        assert!(r.handle_command(&used).starts_with("R DC0E"), "replay accepted after restore");
+        let fresh = format!("apdu {}", auth_apdu(&rand, &make_autn(&net, &rand, 10, [0x80, 0x00])));
+        assert!(r.handle_command(&fresh).starts_with("R DB08"));
+        assert_eq!(r.handle_command("apdu 00A4000402 6F07"), "R 9000");
+        assert_eq!(r.handle_command("apdu 00B0000009"), format!("R {} 9000", to_hex(&imsi_to_ef("001010000000007").unwrap())));
+        assert!(Usim::restore(&ki, "12345", 0).is_none());
     }
 
     /// Test Set 1 challenge end to end: SIM answers with the spec's RES, CK, IK.

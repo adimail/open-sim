@@ -83,6 +83,7 @@ class Station:
         if self.sim is None:
             self.sim = parse_info(demo.link.info())
         self.sim.update(fp=fp, key="chip", sqn=0)
+        self.sim.update(parse_info(demo.link.info()))  # ask the chip: did it save the key?
         self.verify = None
 
     # ---------------------------------------------------------------- 3. register

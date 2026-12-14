@@ -343,3 +343,28 @@ class TestLiveTiming(unittest.TestCase):
         self.assertTrue(reply["text"].startswith("R "))
         self.assertIsNotNone(reply["resp"])
         self.assertLessEqual(reply["resp"], reply["rtt"])
+
+
+class TestPowerOff(unittest.TestCase):
+    """The SIM keeps its chip-made key, IMSI and replay counter through power-off (persist.rs)."""
+
+    def test_saved_sim_survives_and_still_refuses_replays(self):
+        from fake_sim import FakeLink
+        from network import Network
+        link = FakeLink()
+        self.assertIn("SAVED no", link.info())
+        net = Network.from_provision(link.provision())
+        link.set_imsi("001010000000005")
+        ch = net.challenge()
+        self.assertTrue(link.command("sim apdu " + ch.apdu()).startswith("R DB08"))
+        before = link.info()
+        self.assertIn("SAVED yes", before)
+
+        link.sim.power_cycle()
+        self.assertEqual(link.info(), before)  # same key, IMSI and replay counter
+        self.assertTrue(link.command("sim apdu " + ch.apdu()).startswith("R DC0E"))  # replay still refused
+        self.assertTrue(link.command("sim apdu " + net.challenge().apdu()).startswith("R DB08"))
+
+        link.test_key()  # retire wipes the saved copy
+        link.sim.power_cycle()
+        self.assertIn("KEY test SAVED no", link.info())

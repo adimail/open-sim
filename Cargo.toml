@@ -18,6 +18,8 @@ bao1x-hal-service = { git = "https://github.com/betrusted-io/xous-core", rev = "
 bao1x-emu = { git = "https://github.com/betrusted-io/xous-core", rev = "19bdc46729c7c8ebe8842d3573f9146632ad0a5a", optional = true }
 usb-bao1x = { git = "https://github.com/betrusted-io/xous-core", rev = "19bdc46729c7c8ebe8842d3573f9146632ad0a5a" }
 bytemuck = "1.24.0"
+# app slots in the on-chip RRAM + key wrapping under the chip's root secret: the SIM keeps its key through power-off
+keystore = { git = "https://github.com/betrusted-io/xous-core", rev = "19bdc46729c7c8ebe8842d3573f9146632ad0a5a", optional = true }
 
 aes = { git = "https://github.com/betrusted-io/xous-core", rev = "19bdc46729c7c8ebe8842d3573f9146632ad0a5a", default-features = false, optional = true }
 
@@ -39,6 +41,7 @@ bao1x = ["utralib/bao1x", "usb-bao1x/bao1x", "aes/bao1x"]
 board-dabao = [
     "bao1x-hal-service/board-dabao",
     "bao1x-hal/board-dabao",
+    "keystore/board-dabao",
     "usb-bao1x/board-dabao",
     "bio-lib/ws2812",
     "bio-lib/captouch",

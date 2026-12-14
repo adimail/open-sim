@@ -8,12 +8,13 @@ The secret key never appears here: only its fingerprint.
 """
 import argparse
 import os
+import json
 import threading
 import time
 from pathlib import Path
 
 import serial
-from flask import Flask, jsonify, render_template, request
+from flask import Flask, Response, jsonify, render_template, request
 
 from glassbox import steps
 from login import Demo
@@ -43,7 +44,7 @@ def parse_info(line: str) -> dict:
     p = line.split()
     d = dict(zip(p[0::2], p[1::2]))
     return dict(imsi=d.get("IMSI"), fp=d.get("KI_FP"), sqn=int(d["SQN"], 16) if "SQN" in d else None,
-                key=d.get("KEY"))
+                key=d.get("KEY"), saved=d.get("SAVED") == "yes")
 
 
 class Board:
@@ -242,6 +243,25 @@ def create_app(board: Board) -> Flask:
     @app.get("/api/state")
     def state():
         return jsonify(board.state())
+
+    @app.get("/api/events")
+    def events():
+        """One open connection per page. The station checks every 0.5 s (no chip traffic, just its
+        own state and whether the USB port is still there) and pushes only when something changed."""
+        def stream():
+            last, quiet = None, 0
+            while True:
+                now = json.dumps(board.state(), default=str)
+                if now != last:
+                    last, quiet = now, 0
+                    yield f"data: {now}\n\n"
+                else:
+                    quiet += 1
+                    if quiet >= 30:  # a comment every 15 s keeps the connection open
+                        quiet = 0
+                        yield ": still here\n\n"
+                time.sleep(0.5)
+        return Response(stream(), mimetype="text/event-stream", headers={"Cache-Control": "no-cache"})
 
     @app.post("/api/connect")
     def connect():

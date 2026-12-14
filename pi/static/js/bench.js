@@ -93,6 +93,7 @@ function renderDevice() {
     row("Key fingerprint", sim.fp, "chip") +
     row("Key origin", sim.key === "chip" ? "made in the chip" : "public test key", "chip") +
     row("Replay counter", sim.sqn ?? "—", "chip") +
+    row("Survives power-off", sim.saved ? "yes · key wrapped by the chip" : sim.key === "chip" ? "no · not saved" : "—", "chip") +
     row("Station holds key", sim.key_held ? "yes · memory only" : "no", "station") +
     row("Acceptance test", sim.result || "not run", "station");
   $("facts-age").textContent = st.sim_t ? "chip values read " + ago(st.sim_t) : "";
@@ -285,7 +286,7 @@ function render() {
 async function run(fn) {
   if (S.busy) return null;
   S.busy = true; render();
-  try { return await fn(); } finally { S.busy = false; render(); }
+  try { return await fn(); } finally { S.busy = false; await getState().catch(() => {}); render(); }  // catch up once
 }
 async function doReconnect() { await run(async () => { await post("/api/connect"); await getState(); }); }
 async function doDetect() {
@@ -330,6 +331,14 @@ async function doVerify() {
 
 // ---------------------------------------------------------------- wiring
 document.querySelectorAll("nav button").forEach(b => b.onclick = () => { S.view = b.dataset.view; render(); });
-getState().then(render);
-setInterval(async () => { if (!S.busy) { await getState(); render(); } }, 1000);
+// Live updates pushed by the station only when something changes (no polling).
+// While an action runs, its own replies update the page instead.
+const events = new EventSource("/api/events");
+events.onmessage = e => {
+  if (S.busy) return;
+  const st = JSON.parse(e.data);
+  S.st = st;
+  absorb({ wire: st.wire, screen: st.screen, station: st.station, error: st.error });
+  render();
+};
 setInterval(() => { $("oled-age").textContent = S.screen && S.screen.state !== "NONE" ? ago(S.screen.t) : ""; $("facts-age").textContent = S.st && S.st.sim_t ? "chip values read " + ago(S.st.sim_t) : ""; }, 1000);

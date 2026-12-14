@@ -41,19 +41,37 @@ def screen_message(args: str, reply: str):
 class FakeSim:
     def __init__(self):
         self.screen = None
+        self.saved = None  # what the chip keeps through power-off: key, IMSI, SQN (persist.rs)
         self.use_key(TEST_K, "test")
 
+    def power_cycle(self):
+        """Unplug and plug back in: RAM is gone, the saved SIM (if any) comes back."""
+        self.screen = None
+        self.use_key(TEST_K, "test")
+        if self.saved:
+            self.use_key(self.saved["k"], "chip")
+            self._set_imsi(self.saved["imsi"])
+            self.sqn_ms = self.saved["sqn"]
+
     def use_key(self, k: bytes, src: str):
-        self.m, self.fp, self.src = Milenage(k, op=TEST_OP), fingerprint(k), src
+        self.k, self.m, self.fp, self.src = k, Milenage(k, op=TEST_OP), fingerprint(k), src
         self.sqn_ms, self.selected = 0, None
         self.counts = dict(OK=0, MAC=0, REPLAY=0)
         if src == "test":
             self.imsi, self.ef_imsi = "001010000000001", EF[0x6F07]
 
+    def _set_imsi(self, d: str):
+        n = [int(x) for x in d]
+        self.imsi = d
+        self.ef_imsi = bytes([8, (n[0] << 4) | 9] + [(n[2 + 2 * i] << 4) | n[1 + 2 * i] for i in range(7)])
+        self.selected = None
+
     def handle(self, line: str) -> str:
         if line.strip() == "sim screen":
             return f"SCREEN DRAWN {self.screen}" if self.screen else "SCREEN NONE -"
         reply = self._handle(line)
+        if self.saved and self.src == "chip":  # keep the saved copy current (new IMSI, accepted login)
+            self.saved.update(imsi=self.imsi, sqn=self.sqn_ms)
         msg = screen_message(line.split(None, 1)[1] if " " in line else "", reply)
         if msg:
             self.screen = msg
@@ -65,7 +83,8 @@ class FakeSim:
             return "ERR unknown"
         sub, rest = parts[1], (parts[2] if len(parts) > 2 else "")
         if sub in ("info", "detect"):
-            return f"IMSI {self.imsi} KI_FP {self.fp} SQN {self.sqn_ms:012X} KEY {self.src}"
+            return (f"IMSI {self.imsi} KI_FP {self.fp} SQN {self.sqn_ms:012X} KEY {self.src} "
+                    f"SAVED {'yes' if self.saved else 'no'}")
         if sub == "summary":
             c = self.counts
             return f"S OK {c['OK']} MAC {c['MAC']} REPLAY {c['REPLAY']}"
@@ -73,20 +92,19 @@ class FakeSim:
             d = rest.strip()
             if len(d) != 15 or not d.isdigit():
                 return "ERR imsi must be 15 digits"
-            n = [int(x) for x in d]
-            self.imsi = d
-            self.ef_imsi = bytes([8, (n[0] << 4) | 9] + [(n[2 + 2 * i] << 4) | n[1 + 2 * i] for i in range(7)])
-            self.selected = None
+            self._set_imsi(d)
             return "OK"
         if sub == "reset-sqn":
             self.sqn_ms = 0
             return "OK"
         if sub == "test-key":
             self.use_key(TEST_K, "test")
+            self.saved = None  # retire wipes the saved slots
             return "OK"
         if sub == "provision":
             ki = os.urandom(16)
             self.use_key(ki, "chip")  # keeps the IMSI, like the chip
+            self.saved = dict(k=ki, imsi=self.imsi, sqn=0)
             return f"PROV KI_FP {self.fp} SEALED {_aes_ecb(DEMO_TRANSPORT_KEY, ki).hex().upper()}"
         if sub == "apdu":
             try:

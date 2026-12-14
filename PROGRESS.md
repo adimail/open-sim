@@ -6,13 +6,14 @@
 - SIM on the chip: files, APDUs, Milenage on hardware AES (matches 3GPP Test Set 1), fake-network and replay refusal, OLED verdict. Tested on the board, 5/5.
 - Key fingerprint is a key check value (`7d2ed9`). Key lifecycle: `sim provision`, `sim test-key`. Host-tested, firmware builds. Not yet on the board.
 - Station commands on the chip: `sim detect`, `sim imsi`, `sim summary`, and OLED text for each action. Host-tested, firmware builds. Not yet on the board.
-- Provisioning station (Pi), redesigned as "Bench 001": paper/carbon instrument style, IBM Plex fonts (offline), device-under-test drawing, live OLED readback from the chip (`sim screen`), sequence diagram step player, protocol trace with timings and plain decode, printable acceptance certificate, Subscribers list (no keys), unplug detection. Tested with the simulated SIM only; not yet on the board or reviewed in a browser.
+- Provisioning station (Pi), redesigned as "Bench 001": paper/carbon instrument style, IBM Plex fonts (offline), live OLED readback from the chip (`sim screen`), live sequence diagram with chip response times, protocol trace with timings and plain decode, printable acceptance certificate, Subscribers list (no keys), unplug detection. Tested with the simulated SIM only; not yet on the board or reviewed in a browser.
+- SIM survives power-off: key (wrapped by the chip's keystore), IMSI and replay counter in two RRAM app slots; retire wipes them. Host-tested, firmware builds. Not yet on the board.
 - README: target user, provisioning station, key lifecycle, why the Baochip-1x.
 
-Tests: host 24/24, Python 27/27 (`uv run python -m unittest test_offline`).
+Tests: host 29/29, Python 29/29 (`uv run python -m unittest test_offline`).
 
 ## Left (in order)
-1. On the board: flash `apps.uf2`, run the bench end to end (Detect, Issue, Register, Verify), check the OLED at each step.
+1. On the board: flash `apps.uf2`, run the bench end to end (Detect, Issue, Register, Verify), check the OLED at each step; unplug and replug, check the SIM is still the same subscriber.
 2. Review the new UI in a browser; fix what looks off. Next.
 3. `sim trace` (the chip reports its own checks).
 4. Key in its own Xous server (MMU isolation).
