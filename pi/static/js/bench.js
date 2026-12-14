@@ -273,7 +273,11 @@ function renderSubs() {
         ${r.status === "active" ? `<button class="btn ghost" data-retire="${esc(r.imsi)}">Retire</button>` : ""}</td></tr>`).join("")
     : `<tr><td colspan="8" class="foot">No SIMs issued yet. On the Bench: Detect, Issue key, Register, Verify.</td></tr>`;
   document.querySelectorAll("[data-cert]").forEach(b => b.onclick = () => openCert(b.dataset.cert));
-  document.querySelectorAll("[data-retire]").forEach(b => b.onclick = () => run(() => post("/api/station/retire/" + b.dataset.retire)));
+  document.querySelectorAll("[data-retire]").forEach(b => b.onclick = () => {
+    // Retire wipes the key saved on the chip: it can't be undone, so ask first.
+    if (!confirm(`Retire SIM ${b.dataset.retire}? This wipes its key from the chip and can't be undone.`)) return;
+    run(() => post("/api/station/retire/" + b.dataset.retire));
+  });
 }
 function openCert(imsi) {
   const r = S.station.rows.find(x => x.imsi === imsi); if (!r) return;

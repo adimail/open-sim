@@ -61,6 +61,7 @@ class Board:
         self.net = Network()  # keeps its SQN across reconnects
         self.was_present = True  # set False by an unplug; the next plug-in connects by itself
         self.connecting = False
+        self.plug_lock = threading.Lock()  # guards the was_present / connecting check-and-set
         self.link = None
         self.demo = None
         self.error = None
@@ -228,7 +229,13 @@ class Board:
             return dict(station=v, wire=self.wire(), screen=self.screen)
 
     def wire(self) -> list:
-        return [dict(w, decode=decode(w["dir"], w["text"])) for w in self.link.wire] if self.link else []
+        # Called by /api/events and /api/state WITHOUT the lock, while a command thread may be
+        # appending to the deque or _close() setting self.link to None: read the link once, and
+        # copy the deque in one step (list() of a deque runs under the GIL) before iterating.
+        link = self.link
+        if link is None:
+            return []
+        return [dict(w, decode=decode(w["dir"], w["text"])) for w in list(link.wire)]
 
     def state(self) -> dict:
         present = self.port_present()
@@ -241,12 +248,13 @@ class Board:
             finally:
                 self.lock.release()
         if not self.fake:
-            if not present:
-                self.was_present = False
-            elif not self.was_present and not self.connecting:
-                self.was_present = True  # plugged back in: connect once, by itself
-                self.connecting = True
-                threading.Thread(target=self._auto_connect, daemon=True).start()
+            with self.plug_lock:  # two open pages must not both start a connect (and send `boot` twice)
+                if not present:
+                    self.was_present = False
+                elif not self.was_present and not self.connecting:
+                    self.was_present = True  # plugged back in: connect once, by itself
+                    self.connecting = True
+                    threading.Thread(target=self._auto_connect, daemon=True).start()
         return dict(connected=self.demo is not None, connecting=self.connecting, port=self.port,
                     error=None if self.connecting else self.error, simulated=self.fake,
                     port_present=present, screen=self.screen, sim_t=self.sim_t,
@@ -258,6 +266,14 @@ class Board:
 
 def create_app(board: Board) -> Flask:
     app = Flask(__name__)  # pages from templates/, CSS, JS and fonts from static/
+
+    @app.before_request
+    def json_posts_only():
+        """Every action (issue, retire, send to the chip…) must come as JSON, as bench.js sends it.
+        A page on another site can make the browser POST a plain form here, but not JSON without
+        a CORS check we never grant: so it can't, e.g., retire the SIM and wipe its key."""
+        if request.method == "POST" and not request.is_json:
+            return jsonify(error="POST requests must be JSON (Content-Type: application/json)"), 415
 
     @app.get("/")
     def index():

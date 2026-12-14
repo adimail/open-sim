@@ -323,7 +323,7 @@ class Walkthrough:
                           [val("Reply", r.get("line", "?"))], state="fail"))
             return s
         s.append(step("Key is born", "The chip's hardware random generator makes 128 fresh bits. "
-                      "They become the new key and stay in the chip's RAM.", "sim",
+                      "They become the new key; the chip saves it only wrapped by its own secret.", "sim",
                       [val("New fingerprint", r["fp"]), val("Plain key", "never leaves the chip")], state="pass",
                       arrow=arrow("network", "sim", "make a new key")))
         sealed = r["sealed"]
