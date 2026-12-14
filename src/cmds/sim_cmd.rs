@@ -70,8 +70,8 @@ impl<'a> ShellCmdApi<'a> for SimCmd {
         };
         // The SIM shows its own verdict, so the Pi cannot fake it.
         // No screen attached: skip silently, the reply must stay exactly one line for the Pi.
-        if let Some(msg) = usim::screen_message(&reply) {
-            self.show(msg);
+        if let Some(msg) = usim::screen_message(&args, &reply) {
+            self.show(&msg);
         }
         Ok(Some(reply))
     }

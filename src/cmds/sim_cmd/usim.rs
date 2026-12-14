@@ -6,7 +6,10 @@
 //!   `sim apdu <hex>`   -> `R <data hex> <SW>` or `R <SW>` (hex is uppercase, spaces in input ok)
 //!   `sim reset-sqn`    -> `OK`
 //!   `sim provision`    -> `PROV KI_FP <kcv> SEALED <32 hex>` (the TRNG words come from sim_cmd.rs)
-//!   `sim test-key`     -> `OK` (back to the public Test Set 1 key)
+//!   `sim test-key`     -> `OK` (back to the public Test Set 1 key, IMSI and counters)
+//!   `sim detect`       -> same line as `sim info`; also tells the OLED "SIM READY"
+//!   `sim imsi <15 digits>` -> `OK`: the station writes the subscriber number (RAM only)
+//!   `sim summary`      -> `S OK <n> MAC <n> REPLAY <n>`: the SIM's own counts since the current key
 //!   bad input          -> `ERR <reason>`
 //!
 //! At boot the key is the public 3GPP TS 35.208 Test Set 1 value. `sim provision` replaces
@@ -34,6 +37,22 @@ pub const EF_ICCID: [u8; 10] = [0x98, 0x10, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 
 /// Length 8, then IMSI 001010000000001 (parity nibble 9, digits nibble-swapped).
 pub const EF_IMSI: [u8; 9] = [0x08, 0x09, 0x10, 0x10, 0x00, 0x00, 0x00, 0x00, 0x10];
 
+/// EF_IMSI for a 15-digit IMSI (3GPP TS 31.102): length 8, then the first digit with the
+/// odd-length parity nibble 9, then the other 14 digits nibble-swapped. None if not 15 digits.
+pub fn imsi_to_ef(imsi: &str) -> Option<[u8; 9]> {
+    let d: Vec<u8> = imsi.bytes().map(|c| c.wrapping_sub(b'0')).collect();
+    if d.len() != 15 || d.iter().any(|&x| x > 9) {
+        return None;
+    }
+    let mut ef = [0u8; 9];
+    ef[0] = 0x08;
+    ef[1] = (d[0] << 4) | 0x09;
+    for i in 0..7 {
+        ef[2 + i] = (d[2 + 2 * i] << 4) | d[1 + 2 * i];
+    }
+    Some(ef)
+}
+
 // ---- status words ----
 pub const SW_OK: u16 = 0x9000;
 pub const SW_WRONG_LENGTH: u16 = 0x6700;
@@ -47,7 +66,7 @@ pub const SW_CLA: u16 = 0x6E00;
 
 const HEX: &[u8; 16] = b"0123456789ABCDEF";
 
-pub const USAGE: &str = "sim [info|apdu <hex>|reset-sqn|provision|test-key]";
+pub const USAGE: &str = "sim [info|detect|apdu <hex>|reset-sqn|provision|test-key|imsi <15 digits>|summary]";
 
 pub fn to_hex(bytes: &[u8]) -> String {
     let mut s = String::with_capacity(bytes.len() * 2);
@@ -99,6 +118,12 @@ pub struct Usim {
     mil: Milenage,
     ki_fp: String,
     key_source: KeySource,
+    imsi: String,
+    ef_imsi: [u8; 9],
+    /// The SIM's own counts since the current key: accepted, refused for MAC, refused as replay.
+    n_ok: u32,
+    n_mac: u32,
+    n_replay: u32,
     selected: Option<u16>,
     /// Highest SQN accepted so far (48-bit). RAM only.
     sqn_ms: u64,
@@ -110,6 +135,11 @@ impl Usim {
             mil: Milenage::with_op(&TEST_K, &TEST_OP),
             ki_fp: keys::fingerprint(&TEST_K),
             key_source: KeySource::Test,
+            imsi: IMSI.to_string(),
+            ef_imsi: EF_IMSI,
+            n_ok: 0,
+            n_mac: 0,
+            n_replay: 0,
             selected: None,
             sqn_ms: 0,
         }
@@ -128,7 +158,11 @@ impl Usim {
             KeySource::Test => "test",
             KeySource::Chip => "chip",
         };
-        format!("IMSI {} KI_FP {} SQN {} KEY {}", IMSI, self.ki_fp, to_hex(&sqn_to_bytes(self.sqn_ms)), src)
+        format!("IMSI {} KI_FP {} SQN {} KEY {}", self.imsi, self.ki_fp, to_hex(&sqn_to_bytes(self.sqn_ms)), src)
+    }
+
+    pub fn summary(&self) -> String {
+        format!("S OK {} MAC {} REPLAY {}", self.n_ok, self.n_mac, self.n_replay)
     }
 
     /// Install a key the chip just made (`ki` from the hardware TRNG) and hand it to the
@@ -143,6 +177,9 @@ impl Usim {
         self.key_source = KeySource::Chip;
         self.sqn_ms = 0;
         self.selected = None;
+        self.n_ok = 0;
+        self.n_mac = 0;
+        self.n_replay = 0;
         let sealed = keys::seal(&keys::DEMO_TRANSPORT_KEY, ki);
         format!("PROV KI_FP {} SEALED {}", self.ki_fp, to_hex(&sealed))
     }
@@ -158,7 +195,17 @@ impl Usim {
             None => (args, ""),
         };
         match sub {
-            "info" => self.info(),
+            "info" | "detect" => self.info(),
+            "summary" => self.summary(),
+            "imsi" => match imsi_to_ef(rest) {
+                Some(ef) => {
+                    self.imsi = rest.to_string();
+                    self.ef_imsi = ef;
+                    self.selected = None;
+                    "OK".to_string()
+                }
+                None => "ERR imsi must be 15 digits".to_string(),
+            },
             "reset-sqn" => {
                 self.reset_sqn();
                 "OK".to_string()
@@ -217,7 +264,7 @@ impl Usim {
     fn read_binary(&mut self, p1: u8, p2: u8, body: &[u8]) -> Vec<u8> {
         let data: &[u8] = match self.selected {
             Some(FID_ICCID) => &EF_ICCID,
-            Some(FID_IMSI) => &EF_IMSI,
+            Some(FID_IMSI) => &self.ef_imsi,
             _ => return sw(SW_NO_EF), // nothing selected, or MF (a folder, not a file)
         };
         if p1 & 0x80 != 0 {
@@ -265,11 +312,13 @@ impl Usim {
 
         // 1. Is the network genuine?
         if !ct_eq(&xmac, &autn[8..16]) {
+            self.n_mac += 1;
             return sw(SW_MAC_FAIL);
         }
 
         // 2. Is the challenge fresh? If not: sync failure, with AUTS so the network can resync.
         if sqn_from_bytes(&sqn) <= self.sqn_ms {
+            self.n_replay += 1;
             let sqn_ms = sqn_to_bytes(self.sqn_ms);
             let ak_star = self.mil.f5star(rand);
             let (_, mac_s) = self.mil.f1(rand, &sqn_ms, &[0x00, 0x00]);
@@ -284,6 +333,7 @@ impl Usim {
 
         // 3. Accept: remember SQN, answer RES, CK, IK.
         self.sqn_ms = sqn_from_bytes(&sqn);
+        self.n_ok += 1;
         let mut out = vec![0xDB, 0x08];
         out.extend_from_slice(&v.res);
         out.push(0x10);
@@ -297,19 +347,45 @@ impl Usim {
 
 fn sw(code: u16) -> Vec<u8> { code.to_be_bytes().to_vec() }
 
-/// What the SIM's own OLED should say after a reply (ASCII only: the screen font has no emoji).
-/// None = leave the screen alone (e.g. SELECT / READ BINARY).
-pub fn screen_message(reply: &str) -> Option<&'static str> {
-    if reply.starts_with("PROV ") {
-        Some("NEW KEY made in chip")
-    } else if reply.starts_with("R DB08") {
-        Some("LOGIN OK network verified")
-    } else if reply == "R 9862" {
-        Some("FAKE NETWORK BLOCKED")
-    } else if reply.starts_with("R DC0E") {
-        Some("REPLAY BLOCKED")
-    } else {
+/// What the SIM's own OLED should say after a command, built only from what the SIM itself
+/// just did (its reply). The Pi can't choose the text. ASCII only; the big font fits
+/// 4 lines of 10 characters. None = leave the screen alone (e.g. SELECT / READ BINARY / info).
+pub fn screen_message(args: &str, reply: &str) -> Option<String> {
+    let args = args.trim();
+    let sub = args.split_whitespace().next().unwrap_or("");
+    let field = |name: &str| -> Option<&str> {
+        let mut it = reply.split_whitespace();
+        while let Some(w) = it.next() {
+            if w == name {
+                return it.next();
+            }
+        }
         None
+    };
+    if reply.starts_with("PROV ") {
+        return Some(format!("NEW KEY {} MADE IN CHIP", field("KI_FP")?));
+    }
+    if reply.starts_with("R DB08") {
+        return Some("LOGIN OK network verified".to_string());
+    }
+    if reply == "R 9862" {
+        return Some("FAKE NETWORK BLOCKED".to_string());
+    }
+    if reply.starts_with("R DC0E") {
+        return Some("REPLAY BLOCKED".to_string());
+    }
+    match (sub, reply) {
+        ("detect", r) if r.starts_with("IMSI ") => Some(format!("SIM READY KEY {}", field("KI_FP")?)),
+        ("imsi", "OK") => {
+            let imsi = args.split_whitespace().nth(1)?;
+            Some(format!("IMSI SET {}", &imsi[imsi.len().saturating_sub(10)..]))
+        }
+        ("test-key", "OK") => Some("TEST KEY ACTIVE".to_string()),
+        ("summary", r) if r.starts_with("S ") => {
+            let blocked: u32 = field("MAC")?.parse::<u32>().ok()? + field("REPLAY")?.parse::<u32>().ok()?;
+            Some(format!("TESTED OK:{} BLOCKED:{}", field("OK")?, blocked))
+        }
+        _ => None,
     }
 }
 
@@ -408,7 +484,7 @@ mod tests {
         assert!(!line.to_uppercase().contains(&to_hex(&ki)));
         assert_eq!(s.key_source(), KeySource::Chip);
         assert!(s.info().ends_with("SQN 000000000000 KEY chip"));
-        assert_eq!(screen_message(&line), Some("NEW KEY made in chip"));
+        assert_eq!(screen_message("provision", &line), Some(format!("NEW KEY {} MADE IN CHIP", p[2])));
 
         // operator side: unseal with the transport key, check the fingerprint
         let sealed: [u8; 16] = from_hex(p[4]).unwrap().try_into().unwrap();
@@ -516,16 +592,85 @@ mod tests {
 
     #[test]
     fn screen_messages() {
-        assert_eq!(screen_message("R DB08A542 9000"), Some("LOGIN OK network verified"));
-        assert_eq!(screen_message("R 9862"), Some("FAKE NETWORK BLOCKED"));
-        assert_eq!(screen_message("R DC0E1234 9000"), Some("REPLAY BLOCKED"));
-        assert_eq!(screen_message("R 9000"), None);
-        assert_eq!(screen_message("R 080910100000000010 9000"), None);
-        // every message fits the big font: 4 lines of 10 characters
-        for m in ["LOGIN OK network verified", "FAKE NETWORK BLOCKED", "REPLAY BLOCKED", "NEW KEY made in chip"] {
-            assert!(m.is_ascii());
-            assert!(m.split(' ').all(|w| w.len() <= 10));
+        let m = |a: &str, r: &str| screen_message(a, r);
+        assert_eq!(m("apdu 0088", "R DB08A542 9000").as_deref(), Some("LOGIN OK network verified"));
+        assert_eq!(m("apdu 0088", "R 9862").as_deref(), Some("FAKE NETWORK BLOCKED"));
+        assert_eq!(m("apdu 0088", "R DC0E1234 9000").as_deref(), Some("REPLAY BLOCKED"));
+        assert_eq!(m("apdu 00A4", "R 9000"), None);
+        assert_eq!(m("apdu 00B0", "R 080910100000000010 9000"), None);
+        assert_eq!(m("info", "IMSI 001010000000001 KI_FP 7d2ed9 SQN 000000000000 KEY test"), None);
+        assert_eq!(
+            m("detect", "IMSI 001010000000001 KI_FP 7d2ed9 SQN 000000000000 KEY test").as_deref(),
+            Some("SIM READY KEY 7d2ed9")
+        );
+        assert_eq!(m("imsi 001010000000002", "OK").as_deref(), Some("IMSI SET 0000000002"));
+        assert_eq!(m("imsi 12", "ERR imsi must be 15 digits"), None);
+        assert_eq!(m("test-key", "OK").as_deref(), Some("TEST KEY ACTIVE"));
+        assert_eq!(m("reset-sqn", "OK"), None);
+        assert_eq!(m("summary", "S OK 1 MAC 2 REPLAY 1").as_deref(), Some("TESTED OK:1 BLOCKED:3"));
+        assert_eq!(m("provision", "PROV KI_FP 3f9a1c SEALED 00").as_deref(), Some("NEW KEY 3f9a1c MADE IN CHIP"));
+        // every message fits the big font: ASCII, no word longer than one 10-character line, 4 lines max
+        for msg in [
+            "LOGIN OK network verified",
+            "FAKE NETWORK BLOCKED",
+            "REPLAY BLOCKED",
+            "SIM READY KEY 7d2ed9",
+            "IMSI SET 0000000002",
+            "TEST KEY ACTIVE",
+            "TESTED OK:99 BLOCKED:99",
+            "NEW KEY 3f9a1c MADE IN CHIP",
+        ] {
+            assert!(msg.is_ascii());
+            assert!(msg.split(' ').all(|w| w.len() <= 10), "{}", msg);
+            assert!(wrap10(msg) <= 4, "{} needs {} lines", msg, wrap10(msg));
         }
+    }
+
+    /// Lines the OLED's big font needs (same greedy wrap as oled.rs, 10 characters a line).
+    fn wrap10(text: &str) -> usize {
+        let (mut lines, mut len) = (0, 0);
+        for w in text.split(' ') {
+            if len == 0 {
+                lines += 1;
+                len = w.len();
+            } else if len + 1 + w.len() <= 10 {
+                len += 1 + w.len();
+            } else {
+                lines += 1;
+                len = w.len();
+            }
+        }
+        lines
+    }
+
+    #[test]
+    fn station_commands_imsi_detect_summary() {
+        let mut s = Usim::new_test_set_1();
+        assert_eq!(imsi_to_ef(IMSI), Some(EF_IMSI));
+        assert_eq!(s.handle_command("imsi 00101000000002"), "ERR imsi must be 15 digits");
+        assert_eq!(s.handle_command("imsi 00101000000000x"), "ERR imsi must be 15 digits");
+        assert_eq!(s.handle_command("imsi 001010000000002"), "OK");
+        assert!(s.handle_command("detect").starts_with("IMSI 001010000000002 KI_FP "));
+        assert_eq!(s.handle_command("apdu 00A4000402 6F07"), "R 9000");
+        assert_eq!(s.handle_command("apdu 00B0000009"), "R 080910100000000020 9000");
+
+        // counts: one accepted, one forged, one replay
+        let m = Milenage::with_op(&TEST_K, &TEST_OP);
+        let rand: [u8; 16] = hx(RAND1).try_into().unwrap();
+        let good = format!("apdu {}", auth_apdu(&rand, &make_autn(&m, &rand, 1, [0x80, 0x00])));
+        assert!(s.handle_command(&good).starts_with("R DB08"));
+        assert!(s.handle_command(&good).starts_with("R DC0E"));
+        let mut bad = make_autn(&m, &rand, 2, [0x80, 0x00]);
+        bad[15] ^= 1;
+        assert_eq!(s.handle_command(&format!("apdu {}", auth_apdu(&rand, &bad))), "R 9862");
+        assert_eq!(s.handle_command("summary"), "S OK 1 MAC 1 REPLAY 1");
+
+        // a new key starts new counts but keeps the IMSI; test-key resets everything
+        s.provision(&[7u8; 15].iter().chain([9u8].iter()).copied().collect::<Vec<u8>>().try_into().unwrap());
+        assert_eq!(s.handle_command("summary"), "S OK 0 MAC 0 REPLAY 0");
+        assert!(s.info().starts_with("IMSI 001010000000002 "));
+        assert_eq!(s.handle_command("test-key"), "OK");
+        assert!(s.info().starts_with("IMSI 001010000000001 "));
     }
 
     #[test]
