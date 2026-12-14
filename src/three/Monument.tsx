@@ -1,7 +1,8 @@
 // The hero: a SIM card standing in fog like a temple, built from ~60k points.
 // Vertical rods of light rise from it (the columns), dust rains through them, the gold contact
 // pad glows orange. Scrolling (progress 0 → 1) blows it apart into a cloud of bytes.
-import { useMemo, useRef, type RefObject } from 'react'
+import { useEffect, useMemo, useRef, type RefObject } from 'react'
+import { gsap, LOOP_EVENT, reducedMotion } from '../lib/scroll'
 import { Canvas, useFrame, useThree } from '@react-three/fiber'
 import * as THREE from 'three'
 
@@ -73,7 +74,7 @@ function build() {
 const vert = /* glsl */ `
   attribute vec4 aRand;
   attribute float aKind;
-  uniform float uTime, uScroll, uPR;
+  uniform float uTime, uScroll, uPR, uBuild;
   varying vec3 vColor;
   varying float vAlpha;
 
@@ -110,6 +111,12 @@ const vert = /* glsl */ `
     p += dir * e * e * (2.5 + aRand.x * 9.0);
     p.y += e * aRand.y * 2.0;
 
+    // build-in: a ragged front rises from the fog to the top of the rods; each point lifts into place
+    float rank = clamp((position.y + 1.6) / 4.8, 0.0, 1.0) * 0.85 + aRand.x * 0.15;
+    float grow = clamp((uBuild * 1.2 - rank) / 0.2, 0.0, 1.0);
+    if (k > 2.5) grow = uBuild;
+    p.y -= (1.0 - grow) * 0.35;
+
     vec4 mv = modelViewMatrix * vec4(p, 1.0);
     gl_Position = projectionMatrix * mv;
     float size = k < 0.5 ? 1.6 : k < 1.5 ? 2.2 : k < 2.5 ? 1.7 : 1.4;
@@ -120,7 +127,7 @@ const vert = /* glsl */ `
     a *= 1.0 - smoothstep(1.2, 3.4, p.y) * 0.85;
     if (k > 2.5) a *= 0.55;
     a *= 1.0 - e * 0.55;
-    vAlpha = a * (0.55 + aRand.z * 0.45);
+    vAlpha = a * grow * (0.55 + aRand.z * 0.45);
     vColor = c;
   }
 `
@@ -141,8 +148,16 @@ function Points({ progress }: { progress: RefObject<number> }) {
   const { gl } = useThree()
   const mat = useMemo(() => new THREE.ShaderMaterial({
     vertexShader: vert, fragmentShader: frag, transparent: true, depthWrite: false,
-    uniforms: { uTime: { value: 0 }, uScroll: { value: 0 }, uPR: { value: gl.getPixelRatio() } },
+    uniforms: { uTime: { value: 0 }, uScroll: { value: 0 }, uPR: { value: gl.getPixelRatio() }, uBuild: { value: 0 } },
   }), [gl])
+
+  // rise from the fog on load, and again each time the finale loops back here
+  useEffect(() => {
+    const build = () => gsap.fromTo(mat.uniforms.uBuild, { value: reducedMotion ? 1 : 0 }, { value: 1, duration: 2.8, ease: 'power2.out', delay: 0.15 })
+    const tw = build()
+    window.addEventListener(LOOP_EVENT, build)
+    return () => { tw.kill(); window.removeEventListener(LOOP_EVENT, build) }
+  }, [mat])
 
   useFrame((state, dt) => {
     mat.uniforms.uTime.value += dt

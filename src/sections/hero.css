@@ -1,13 +1,7 @@
 @layer components {
 .hero { height: 240vh; position: relative; }
 .hero-sticky { position: sticky; top: 0; height: 100vh; overflow: hidden; }
-.hero-mist {
-  position: absolute; inset: 0; pointer-events: none;
-  background:
-    radial-gradient(60% 45% at 62% 58%, rgba(255, 91, 31, 0.10), transparent 70%),
-    radial-gradient(70% 60% at 60% 40%, rgba(43, 59, 214, 0.10), transparent 70%),
-    linear-gradient(180deg, var(--fog) 0%, #f2f1f4 60%, var(--fog) 100%);
-}
+.hero-mist { position: absolute; inset: 0; pointer-events: none; }
 .hero-canvas { position: absolute; inset: 0; }
 .hero-canvas::after { /* fog floor */
   content: ''; position: absolute; left: 0; right: 0; bottom: 0; height: 30%; pointer-events: none;

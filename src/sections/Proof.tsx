@@ -39,7 +39,7 @@ export function Proof() {
 
           <Rise className="grid grid-cols-2 gap-px bg-[var(--line)] border border-[var(--line)] self-start" stagger={0.06}>
             {COUNTS.map(c => (
-              <div key={c.n} className="bg-[var(--bg)] p-6 grid gap-3 content-between min-h-[190px]">
+              <div key={c.n} className="corners bg-[var(--bg)] p-6 grid gap-3 content-between min-h-[190px]">
                 <div className="font-serif text-6xl">{c.n}</div>
                 <p className="text-[var(--mute)] text-sm">{c.d}</p>
               </div>

@@ -15,7 +15,7 @@
 .nav-pill button span:last-child { position: relative; }
 .nav-bg { position: absolute; inset: 0; border-radius: 999px; background: rgba(255, 255, 255, 0.12); }
 .nav-gh { display: inline-flex; align-items: center; border: 1px solid rgba(255, 255, 255, 0.18); margin-left: 4px; }
-.nav-sqn { display: flex; align-items: center; padding: 0 16px; font-size: 11px; letter-spacing: 0.08em; min-width: 172px; justify-content: center; overflow: hidden; transition: background 0.3s; }
+.nav-sqn { display: flex; align-items: center; padding: 0 16px; font-size: 11px; letter-spacing: 0.08em; min-width: 214px; justify-content: center; overflow: hidden; transition: background 0.3s; }
 .nav-sqn.bad { background: var(--signal); }
 @media (max-width: 1020px) { .nav-pill button { display: none; } .nav-pill button.on { display: block; } }
 @media (max-width: 560px) { .nav-sqn { display: none; } }
@@ -38,4 +38,37 @@
 .spin-rev { animation: spin 16s linear infinite reverse; }
 @keyframes spin { to { transform: rotate(360deg); } }
 @media (prefers-reduced-motion: reduce) { .flow, .spin, .spin-rev { animation: none; } }
+}
+
+@layer components {
+/* ---------- hover text: letters roll up and a copy rolls in from below ---------- */
+.roll { position: relative; display: inline-flex; overflow: hidden; vertical-align: bottom; line-height: 1.25; }
+.roll-char { position: relative; display: inline-block; white-space: pre; transition: transform 0.55s cubic-bezier(0.22, 1, 0.36, 1); transition-delay: calc(var(--i) * 18ms); }
+.roll-char::after { content: attr(data-c); position: absolute; top: 100%; left: 0; }
+@media (hover: hover) { .group:hover .roll-char { transform: translateY(-100%); } }
+.group:focus-visible .roll-char { transform: translateY(-100%); }
+
+/* ---------- viewfinder corner marks on cards ---------- */
+.corners {
+  --c: currentColor;
+  background:
+    linear-gradient(var(--c), var(--c)) top left / 8px 1px, linear-gradient(var(--c), var(--c)) top left / 1px 8px,
+    linear-gradient(var(--c), var(--c)) top right / 8px 1px, linear-gradient(var(--c), var(--c)) top right / 1px 8px,
+    linear-gradient(var(--c), var(--c)) bottom left / 8px 1px, linear-gradient(var(--c), var(--c)) bottom left / 1px 8px,
+    linear-gradient(var(--c), var(--c)) bottom right / 8px 1px, linear-gradient(var(--c), var(--c)) bottom right / 1px 8px;
+  background-repeat: no-repeat;
+}
+
+/* ---------- the hero's fog, shared with the finale card that grows into it ---------- */
+.fog-sky {
+  background:
+    radial-gradient(60% 45% at 62% 58%, rgba(255, 91, 31, 0.10), transparent 70%),
+    radial-gradient(70% 60% at 60% 40%, rgba(43, 59, 214, 0.10), transparent 70%),
+    linear-gradient(180deg, #ecebee 0%, #f2f1f4 60%, #ecebee 100%);
+}
+
+.lenis.lenis-stopped { overflow: hidden; }
+html { scrollbar-width: none; overscroll-behavior-y: none; }
+::-webkit-scrollbar { display: none; }
+@media (prefers-reduced-motion: reduce) { .roll-char { transition: none; } }
 }

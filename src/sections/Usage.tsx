@@ -32,7 +32,7 @@ export function Usage() {
         {/* The four stations of the provisioning bench. */}
         <Rise className="grid md:grid-cols-4 gap-px bg-[var(--line)] border border-[var(--line)]" stagger={0.08}>
           {STATIONS.map((s, i) => (
-            <div key={s.k} className="bg-[var(--bg)] p-6 grid gap-5 content-between min-h-[320px]">
+            <div key={s.k} className="corners bg-[var(--bg)] p-6 grid gap-5 content-between min-h-[320px]">
               <div>
                 <div className="font-mono text-[11px] text-signal mb-2">STATION {i + 1}</div>
                 <h3 className="font-serif text-4xl mb-3">{s.k}</h3>

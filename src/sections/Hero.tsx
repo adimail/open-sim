@@ -1,6 +1,8 @@
 import { lazy, Suspense, useLayoutEffect, useRef } from 'react'
-import { gsap, reducedMotion, scrollTo } from '../lib/scroll'
+import { gsap, LOOP_EVENT, reducedMotion, scrollTo } from '../lib/scroll'
 import { REPO } from '../lib/content'
+import { RollText } from '../components/RollText'
+import { Words } from '../components/Words'
 import './hero.css'
 
 const Monument = lazy(() => import('../three/Monument').then(m => ({ default: m.Monument })))
@@ -24,18 +26,21 @@ export function Hero() {
         .to('.hero-a', { opacity: 0, y: -60, ease: 'none', duration: 0.35 }, 0.05)
         .fromTo('.hero-b', { opacity: 0, y: 60 }, { opacity: 1, y: 0, ease: 'none', duration: 0.3 }, 0.45)
 
-      if (!reducedMotion) {
-        gsap.from('.hero-a .split-inner', { yPercent: 115, duration: 1.4, ease: 'expo.out', stagger: 0.1, delay: 0.2 })
-        gsap.from('.hero-fade', { opacity: 0, y: 16, duration: 1.2, ease: 'expo.out', stagger: 0.08, delay: 0.7 })
-      }
     }, root)
-    return () => ctx.revert()
+    const enter = () => {
+      if (reducedMotion) return
+      gsap.fromTo('.hero-a .split-inner', { yPercent: 115 }, { yPercent: 0, duration: 1.4, ease: 'expo.out', stagger: 0.1, delay: 0.2 })
+      gsap.fromTo('.hero-fade', { opacity: 0, y: 16 }, { opacity: 1, y: 0, duration: 1.2, ease: 'expo.out', stagger: 0.08, delay: 0.7 })
+    }
+    enter()
+    window.addEventListener(LOOP_EVENT, enter)
+    return () => { ctx.revert(); window.removeEventListener(LOOP_EVENT, enter) }
   }, [])
 
   return (
     <section id="top" ref={root} className="hero" data-theme="fog">
       <div className="hero-sticky">
-        <div className="hero-mist" />
+        <div className="hero-mist fog-sky" />
         <div className="hero-canvas">
           <Suspense fallback={null}><Monument progress={progress} /></Suspense>
         </div>
@@ -56,8 +61,8 @@ export function Hero() {
               Built for the people who run their own private 4G/5G networks.
             </p>
             <div className="hero-cta hero-fade">
-              <button className="btn btn-solid" onClick={() => scrollTo('#stack')}>Open it up ↓</button>
-              <a className="btn" href={REPO} target="_blank" rel="noreferrer">Source ↗</a>
+              <button className="btn btn-solid group" onClick={() => scrollTo('#stack')}><RollText text="Open it up ↓" /></button>
+              <a className="btn group" href={REPO} target="_blank" rel="noreferrer"><RollText text="Source ↗" /></a>
             </div>
           </div>
           <div className="hero-caption mono hero-fade">FIG. 00 · ONE SIM CARD, 60,000 POINTS · KI_FP 7d2ed9</div>
@@ -65,9 +70,8 @@ export function Hero() {
 
         <div className="hero-b">
           <p className="eyebrow"><b>●</b> The problem</p>
-          <p className="h-l">
-            Every phone proves who it is with a secret key, locked in a chip <em>nobody can inspect.</em>
-          </p>
+          <Words className="h-l" trigger=".hero" start="top -60%" end="top -110%"
+            parts={['Every phone proves who it is with a secret key, locked in a chip', ['nobody can inspect.', 'italic text-signal']]} />
         </div>
       </div>
     </section>
