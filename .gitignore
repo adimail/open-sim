@@ -40,3 +40,4 @@ pi/data/
 
 # Rust binary sources (a global "bin/" ignore would otherwise hide the vault process)
 !src/bin/
+dist/
