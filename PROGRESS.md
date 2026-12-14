@@ -13,7 +13,9 @@
 - Key in its own Xous process: the vault (`sim-vault`) holds the key, Milenage, new keys and the saved slots; the shell lends it one page per command and never holds the key; one connection only. `apps.uf2` now packs two programs (`tools/build-apps.sh`). Host-tested, firmware builds. Not yet on the board.
 - README: target user, provisioning station, key lifecycle, why the Baochip-1x.
 
-Tests: host 41/41, Python 39/39 (`uv run python -m unittest test_offline`).
+- "Works with what you already run", 3 video shots, see `docs/integrations.md`: any computer (Dabao port found by itself on any OS; Windows unplug check fixed), any software (read-only `/api/v1` + `api_client.py --watch`, no keys), any standard core (`login.py --network osmocom`: challenges from Osmocom's `osmo-auc-gen`; our Milenage matches Osmocom's published test outputs). Tested with the simulated SIM; Osmocom on the Pi and the real board still to do.
+
+Tests: host 41/41, Python 51/51 (`uv run python -m unittest test_offline`).
 
 ## Left (in order)
 1. On the board: flash `apps.uf2`, run the bench end to end (Detect, Issue, Register, Verify), check the OLED at each step; unplug and replug, check the SIM is still the same subscriber.

@@ -8,6 +8,7 @@ so every command is sent ONE CHARACTER AT A TIME with a short gap (PACE_S).
 """
 import glob
 import os
+import re
 import sys
 import time
 from collections import deque
@@ -19,26 +20,64 @@ REPLY_PREFIXES = ("R ", "OK", "ERR", "IMSI ", "PROV ", "S ", "SCREEN ", "T ", "s
 # (an unknown command on older firmware): answer at once instead of a 5 s timeout
 
 
-AUTO = "auto"
+def usb_serial_ports() -> list:
+    """USB serial ports on this computer, on any OS. Bluetooth and built-in serial ports
+    have no USB vendor ID, so they are left out (on some laptops COM8 is Bluetooth)."""
+    try:
+        from serial.tools import list_ports
+    except ImportError:
+        return []
+    return sorted(p.device for p in list_ports.comports() if p.vid is not None)
 
 
 def default_port() -> str:
-    return "COM8" if sys.platform.startswith("win") else AUTO
+    """The usual name (Pi /dev/ttyACM0, Windows team laptop COM8). The dashboard keeps this fixed:
+    it runs for hours and the board changes port between bootloader and app mode on Windows."""
+    return "COM8" if sys.platform.startswith("win") else "/dev/ttyACM0"
 
 
-def find_port(port: str = None) -> str:
-    """Turn "auto" into the Dabao's serial port right now (Linux).
+AUTO = "auto"
 
-    The ttyACM number is not stable: after a RESET or a replug the board can come back as
-    /dev/ttyACM1 while ttyACM0 is still held open. Linux also names it by USB id, but that
-    name differs by mode (usb-Baochip_Baochip-1x_… flashing, usb-Baochip_Dabao_… app), so
-    it is looked up at every open, never fixed once at start.
-    """
-    port = port or default_port()
+
+def dashboard_port() -> str:
+    """The dashboard's default. On Linux (the Pi): "auto", looked up again at every open, because
+    after a RESET the board can come back as /dev/ttyACM1 while ttyACM0 is still held (seen on the
+    board). Elsewhere: the fixed default_port(), as the Windows COM7/COM8 split needs."""
+    return AUTO if sys.platform.startswith("linux") else default_port()
+
+
+def resolve_port(port: str) -> str:
+    """"auto" -> the Dabao's port right now, by its USB id. The id differs by mode
+    (usb-Baochip_Baochip-1x_... flashing, usb-Baochip_Dabao_... app), so it is looked up at
+    every open, never fixed once at start. Any other name is returned as it is."""
     if port != AUTO:
         return port
     ids = sorted(glob.glob("/dev/serial/by-id/usb-Baochip_*"))
     return os.path.realpath(ids[0]) if ids else "/dev/ttyACM0"
+
+
+def find_port() -> str:
+    """For one-shot tools (login.py, boot_chip.py) on any computer: the Dabao found by itself, i.e.
+    the only USB modem-type serial port (Linux /dev/ttyACM*, Mac usbmodem, Windows a USB COM port).
+    Anything else (none, several, or e.g. a /dev/ttyUSB adapter): default_port(); pass --port to choose."""
+    usb = usb_serial_ports()
+    if sys.platform.startswith("linux"):
+        usb = [p for p in usb if p.startswith("/dev/ttyACM")]
+    elif sys.platform == "darwin":
+        usb = [p for p in usb if "usbmodem" in p]
+    return usb[0] if len(usb) == 1 else default_port()
+
+
+def port_exists(port: str) -> bool:
+    """Is this serial port plugged in? On Windows a COM port is not a file, so os.path.exists
+    is always False there: ask the OS's port list instead (other names: still a file check)."""
+    if not (sys.platform.startswith("win") and re.fullmatch(r"(\\\\\.\\)?COM\d+", port, re.I)):
+        return os.path.exists(port)
+    try:
+        from serial.tools import list_ports
+    except ImportError:
+        return True  # can't tell: assume present, the next command will find out
+    return any(p.device.upper() == port.upper() for p in list_ports.comports())
 
 
 class SimError(Exception):
@@ -60,7 +99,7 @@ def parse_trace(line: str) -> dict | None:
 
 class SimLink:
     def __init__(self, port: str = None, timeout: float = 5.0):
-        self.port = find_port(port)
+        self.port = resolve_port(port or default_port())
         self.timeout = timeout
         s = serial.Serial()
         s.port = self.port

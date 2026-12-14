@@ -9,7 +9,7 @@ import time
 
 import serial
 
-from sim_link import default_port, find_port
+from sim_link import find_port as default_port  # found by itself: the bootloader port on a laptop
 
 
 def main():
@@ -18,8 +18,7 @@ def main():
     a = ap.parse_args()
     time.sleep(5)  # let a freshly plugged board settle: rushed retries can wedge the bootloader
     s = serial.Serial()
-    port = find_port(a.port)
-    s.port, s.baudrate, s.timeout, s.write_timeout = port, 1000000, 0.2, 2
+    s.port, s.baudrate, s.timeout, s.write_timeout = a.port, 1000000, 0.2, 2
     s.dtr = s.rts = False
     s.open()
     with s:
@@ -28,7 +27,7 @@ def main():
         s.write(b"boot\r\n")
         s.flush()
         time.sleep(0.2)
-    print(f"sent 'boot' on {port}; the app's console appears in a few seconds")
+    print(f"sent 'boot' on {a.port}; the app's console appears in a few seconds")
 
 
 if __name__ == "__main__":

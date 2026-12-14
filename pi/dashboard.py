@@ -19,7 +19,7 @@ from flask import Flask, Response, jsonify, render_template, request
 from glassbox import steps
 from login import Demo
 from network import Network
-from sim_link import SimLink, SimError, default_port, find_port
+from sim_link import SimLink, SimError, dashboard_port, port_exists, resolve_port
 from station import Station, StationError
 from trace import decode
 from walkthrough import Walkthrough
@@ -75,7 +75,7 @@ class Board:
             self.link = FakeLink()
         else:
             self.link = SimLink(self.port)
-            self.station.port = self.link.port  # the real ttyACM, for the header
+            self.station.port = self.link.port  # the real port, for the header
         self.sim = parse_info(self.link.info())
         if self.sim.get("key") == "test" and self.sim.get("fp") != self.net.k_fp:
             self.net = Network()  # the chip rebooted and forgot its own key: follow it
@@ -97,7 +97,7 @@ class Board:
     def _send_boot(self):
         """Board is in bootloader mode: send `boot` once (same as pressing PROG). Nothing else."""
         s = serial.Serial()
-        s.port, s.baudrate, s.timeout, s.write_timeout = find_port(self.port), 1000000, 0.2, 2
+        s.port, s.baudrate, s.timeout, s.write_timeout = resolve_port(self.port), 1000000, 0.2, 2
         s.dtr = s.rts = False
         s.open()
         with s:
@@ -116,7 +116,7 @@ class Board:
             except SimError:
                 pass  # no app reply: probably still in bootloader mode
             except (serial.SerialException, OSError) as e:
-                self.error = f"Dabao not found on {find_port(self.port)}. Plug it into a black USB port. ({e})"
+                self.error = f"Dabao not found on {resolve_port(self.port)}. Plug it into a black USB port. ({e})"
                 return
             self._close()
             try:
@@ -167,13 +167,14 @@ class Board:
                                t=round(time.time() * 1000), ref=self.link.wire_n)
 
     def port_present(self) -> bool:
-        """Connected: is the port we have open still there? (A RESET removes it, and the board
-        may come back under another ttyACM number.) Not connected: is any Dabao plugged in?"""
+        """Connected: is the port we have open still there? (A RESET removes it, and the board may
+        come back under another ttyACM number.) Not connected: is a Dabao plugged in? Works for
+        COM ports on Windows too."""
         if self.fake:
             return True
         if self.link:
-            return os.path.exists(self.link.port)
-        return os.path.exists(find_port(self.port))
+            return port_exists(self.link.port)
+        return port_exists(resolve_port(self.port))
 
     # ---- walkthrough: prepare (network side), then send (to the chip, now) ----
     def _lost(self, e) -> dict:
@@ -333,12 +334,33 @@ def create_app(board: Board) -> Flask:
             return jsonify(error=f"unknown scenario {name}"), 404
         return jsonify(board.run(name))
 
+    # ---- integration API v1: small, stable, read-only JSON for other systems (see api_client.py).
+    # Fingerprints only: no key, sealed or plain, is ever served here.
+    @app.get("/api/v1/sim")
+    def v1_sim():
+        present = board.demo is not None and board.port_present()
+        s = board.sim if present else {}
+        reg = board.station.row(s["imsi"]) if s.get("imsi") else None
+        if reg and reg["fp"] != s.get("fp"):
+            reg = None  # same number, different key: not that subscriber any more
+        return jsonify(api="open-sim/v1", simulated=board.fake, present=present,
+                       imsi=s.get("imsi"), fingerprint=s.get("fp"), key_origin=s.get("key"),
+                       saved=s.get("saved"), sqn=s.get("sqn"),
+                       label=reg["label"] if reg else None, status=reg["status"] if reg else None)
+
+    @app.get("/api/v1/subscribers")
+    def v1_subscribers():
+        rows = [dict(imsi=r["imsi"], label=r["label"], fingerprint=r["fp"], status=r["status"],
+                     result=r.get("result"), issued=r.get("issued"), checked=r.get("checked"))
+                for r in list(board.station.rows)]
+        return jsonify(api="open-sim/v1", simulated=board.fake, subscribers=rows)
+
     return app
 
 
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument("--port", default=default_port())
+    ap.add_argument("--port", default=dashboard_port())
     ap.add_argument("--listen", default="0.0.0.0:5000")
     ap.add_argument("--fake", action="store_true", help="simulated SIM, no board (development only)")
     a = ap.parse_args()

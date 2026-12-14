@@ -1,5 +1,8 @@
 """Offline tests, no board needed:  python -m unittest test_offline -v"""
+import sys
+import types
 import unittest
+from unittest import mock
 
 from milenage import Milenage
 from network import Network, TEST_K, TEST_OP, sqn_bytes, fingerprint, unseal, ProvisionError, DEMO_TRANSPORT_KEY, _aes_ecb
@@ -86,28 +89,6 @@ class TestGlassBox(unittest.TestCase):
 
     def test_fake(self):
         self.assertEqual(self.states(self.auth(sw="9862")), ["info", "info", "fail", "skip", "fail"])
-
-
-
-class TestFindPort(unittest.TestCase):
-    """After a RESET the Dabao can come back as ttyACM1: "auto" must follow it."""
-
-    def test_explicit_port_is_kept(self):
-        from sim_link import find_port
-        self.assertEqual(find_port("/dev/ttyACM5"), "/dev/ttyACM5")
-        self.assertEqual(find_port("COM8"), "COM8")
-
-    def test_auto_follows_the_usb_id(self):
-        from unittest import mock
-        import sim_link
-        with mock.patch.object(sim_link.glob, "glob", return_value=["/dev/serial/by-id/usb-Baochip_Dabao_X-if02"]), \
-                mock.patch.object(sim_link.os.path, "realpath", return_value="/dev/ttyACM1"):
-            self.assertEqual(sim_link.find_port("auto"), "/dev/ttyACM1")
-        with mock.patch.object(sim_link.glob, "glob", return_value=[]):
-            self.assertEqual(sim_link.find_port("auto"), "/dev/ttyACM0")
-
-if __name__ == "__main__":
-    unittest.main()
 
 
 class TestKeyLifecycle(unittest.TestCase):
@@ -558,3 +539,291 @@ class TestVaultProcess(unittest.TestCase):
         # older firmware: no process fields, nothing invented
         d = parse_info("IMSI 001010000000001 KI_FP 7d2ed9 SQN 000000000000 KEY test")
         self.assertEqual((d["vault"], d["shell"], d["saved"]), (None, None, False))
+
+
+# ---------------------------------------------------------------- "works with what you already run"
+
+# From libosmocore tests/osmo-auc-gen/osmo-auc-gen_test.ok (Osmocom's own expected outputs):
+# K, OPc, RAND, SQN -> AUTN, RES, CK, IK (AMF 0000)
+OSMO_VECTORS = [
+    ("1dc4f974325cce611e54f516dc1fec56", "2a48162ff3edca4adf0b7b5e527d6c16", "6a61050765caa32c90371370e5d6dc2d", 0,
+     "790c5d80c47b0000716ce00883bc39e1", "f511d3a7f06e6a30", "f0b29f50a7d873f30336473bdc35d04f", "6cf555588bb61ab2ff23cd333c05ed09"),
+    ("2a48162ff3edca4adf0b7b5e527d6c16", "6a61050765caa32c90371370e5d6dc2d", "1dc4f974325cce611e54f516dc1fec56", 42,
+     "434a46a71aeb0000fedc563f27a0916c", "912cdfaadd7b0154", "c350653d72f7a5bac3a27422e5186019", "d7213dd74860ccb8c14e54c0c4abc91c"),
+    ("2a48162ff3edca4adf0b7b5e527d6c16", "1dc4f974325cce611e54f516dc1fec56", "6a61050765caa32c90371370e5d6dc2d", 281474976710655,
+     "afb993e4f4b8000069cdeebb4a4b5b58", "7c04e86a67967fcd", "e740c156278705a14e1a99ba6d31334f", "c348c2fe2f3e1fb37a7ae1638163bd98"),
+]
+
+OSMO_SAMPLE_OUTPUT = """osmo-auc-gen (C) 2011-2023 by Harald Welte
+This is FREE SOFTWARE with ABSOLUTELY NO WARRANTY
+
+RAND:\t6a61050765caa32c90371370e5d6dc2d
+AUTN:\t790c5d80c47b0000716ce00883bc39e1
+IK:\t6cf555588bb61ab2ff23cd333c05ed09
+CK:\tf0b29f50a7d873f30336473bdc35d04f
+RES:\tf511d3a7f06e6a30
+IMS nonce:\tamEFB2XKoyyQNxNw5dbcLXkMXYDEewAAcWzgCIO8OeE=
+IMS res:\t9RHTp/BuajA=
+SRES:\t057fb997
+Kc:\t60524000cc5e5407
+SQN:\t0
+IND:\t0
+"""
+
+
+def _osmo_opts(args) -> dict:
+    """['-3', '-a', 'milenage', '-k', K, ...] -> {'-a': 'milenage', '-k': K, ...} (bare flags like -3 skipped)."""
+    return {f: v for f, v in zip(args, args[1:]) if f.startswith("-") and not v.startswith("-")}
+
+
+def emulated_osmo_auc_gen(args):
+    """Plumbing test double: answers like osmo-auc-gen, computed with OUR Milenage. It checks the wiring
+    only; agreement with Osmocom's real code is OSMO_VECTORS above, and the real tool on the Pi."""
+    a = _osmo_opts(args)
+    m = Milenage(h(a["-k"]), op=h(a["-O"]))
+    rand, sqn, amf = h(a["-r"]), int(a["-s"]).to_bytes(6, "big"), h(a["-f"])
+    res, ck, ik, ak = m.f2345(rand)
+    autn = bytes(x ^ y for x, y in zip(sqn, ak)) + amf + m.f1(rand, sqn, amf)[0]
+    return (f"RAND:\t{rand.hex()}\nAUTN:\t{autn.hex()}\nIK:\t{ik.hex()}\nCK:\t{ck.hex()}\n"
+            f"RES:\t{res.hex()}\nSQN:\t{int(a['-s'])}\nIND:\t0\n")
+
+
+class TestOsmocom(unittest.TestCase):
+    """Shot 3: challenges from Osmocom's osmo-auc-gen (libosmocore), an independent implementation."""
+
+    def test_our_milenage_matches_osmocom_published_outputs(self):
+        for k, opc, rand, sqn, autn, res, ck, ik in OSMO_VECTORS:
+            m = Milenage(h(k), opc=h(opc))
+            s = sqn.to_bytes(6, "big")
+            r, c, i, ak = m.f2345(h(rand))
+            mine = bytes(x ^ y for x, y in zip(s, ak)) + bytes(2) + m.f1(h(rand), s, bytes(2))[0]
+            self.assertEqual((mine.hex(), r.hex(), c.hex(), i.hex()), (autn, res, ck, ik), f"SQN {sqn}")
+
+    def test_parse_output(self):
+        from osmocom import parse_output
+        out = parse_output(OSMO_SAMPLE_OUTPUT)
+        self.assertEqual((out["AUTN"], out["RES"], out["SQN"]), ("790c5d80c47b0000716ce00883bc39e1", "f511d3a7f06e6a30", "0"))
+
+    def test_challenge_comes_from_the_tool_and_the_key_is_not_logged(self):
+        from osmocom import OsmoNetwork
+        _, _, rand, *_ = OSMO_VECTORS[0]  # the runner below returns this vector's output whatever the key
+        calls = []
+        net = OsmoNetwork(runner=lambda args: calls.append(args) or OSMO_SAMPLE_OUTPUT)
+        ch = net.challenge(sqn=0, rand=h(rand))
+        self.assertEqual((ch.autn.hex(), ch.xres.hex()), ("790c5d80c47b0000716ce00883bc39e1", "f511d3a7f06e6a30"))
+        a = _osmo_opts(calls[0])
+        self.assertEqual((calls[0][0], a["-a"], a["-s"], a["-r"], a["-f"], a["-k"]),
+                         ("-3", "milenage", "0", rand, "8000", TEST_K.hex()))
+        self.assertNotIn(TEST_K.hex(), net.last_command)
+        self.assertIn("<K fp 7d2ed9>", net.last_command)
+
+    def test_only_the_public_test_key(self):
+        """The tool takes K on its command line (readable via ps): never a real or chip-made key."""
+        from osmocom import OsmoNetwork, OsmocomError
+        with self.assertRaises(OsmocomError):
+            OsmoNetwork(k=bytes(range(16)))
+
+    def test_provision_refused_before_the_chip_makes_a_key(self):
+        from fake_sim import FakeLink
+        from login import Demo
+        from osmocom import OsmoNetwork
+        link = FakeLink()
+        d = Demo(link, OsmoNetwork(runner=emulated_osmo_auc_gen))
+        r = d.provision()
+        self.assertEqual((r["ok"], r["verdict"]), (False, "NOT WITH THIS NETWORK"))
+        self.assertEqual(link.sim.src, "test")  # the chip was never asked for a key
+
+    def test_testkey_keeps_osmocom(self):
+        from fake_sim import FakeLink
+        from login import Demo
+        from osmocom import OsmoNetwork
+        d = Demo(FakeLink(), OsmoNetwork(runner=emulated_osmo_auc_gen))
+        d.testkey()
+        self.assertIsInstance(d.net, OsmoNetwork)
+        self.assertTrue(any("built by Osmocom" in line for line in d.login()["log"]))
+
+    def test_hung_or_broken_tool_gives_a_clean_error(self):
+        import subprocess
+        import osmocom
+        for exc in (subprocess.TimeoutExpired("osmo-auc-gen", 10), PermissionError("not executable")):
+            with mock.patch("osmocom.shutil.which", return_value="/usr/bin/osmo-auc-gen"), \
+                    mock.patch("osmocom.subprocess.run", side_effect=exc):
+                with self.assertRaises(osmocom.OsmocomError):
+                    osmocom.run_tool(["-3"])
+
+    def test_tool_answering_a_different_sqn_is_refused(self):
+        from osmocom import OsmoNetwork, OsmocomError
+        _, _, rand, *_ = OSMO_VECTORS[0]
+        net = OsmoNetwork(runner=lambda args: OSMO_SAMPLE_OUTPUT)  # always says SQN 0
+        with self.assertRaises(OsmocomError):
+            net.challenge(sqn=5, rand=h(rand))
+
+    def test_missing_tool_says_how_to_install(self):
+        import osmocom
+        with mock.patch("osmocom.shutil.which", return_value=None):
+            with self.assertRaises(osmocom.OsmocomError) as e:
+                osmocom.run_tool(["-3"])
+        self.assertIn("apt install libosmocore-utils", str(e.exception))
+
+    def test_full_demo_against_simulated_sim(self):
+        from fake_sim import FakeLink
+        from login import Demo
+        from osmocom import OsmoNetwork
+        d = Demo(FakeLink(), OsmoNetwork(runner=emulated_osmo_auc_gen))
+        results = [getattr(d, n)() for n in ("identity", "login", "replay", "fake", "wrongkey")]
+        self.assertEqual([r["ok"] for r in results], [True] * 5, [r["verdict"] for r in results])
+        self.assertTrue(any("built by Osmocom" in line for line in results[1]["log"]))
+
+
+class TestAnyComputer(unittest.TestCase):
+    """Shot 1: the Dabao is found on any OS, and 'is it plugged in?' works on Windows too."""
+
+    def test_the_only_usb_serial_port_is_the_dabao(self):
+        import sim_link
+        P = mock.patch
+        with P("sim_link.usb_serial_ports", return_value=["COM11"]), P("sim_link.sys.platform", "win32"):
+            self.assertEqual(sim_link.find_port(), "COM11")
+        with P("sim_link.usb_serial_ports", return_value=["/dev/cu.usbmodemCVLDN73"]), P("sim_link.sys.platform", "darwin"):
+            self.assertEqual(sim_link.find_port(), "/dev/cu.usbmodemCVLDN73")
+        with P("sim_link.usb_serial_ports", return_value=[]), P("sim_link.sys.platform", "linux"):
+            self.assertEqual(sim_link.find_port(), "/dev/ttyACM0")  # as before on the Pi
+        with P("sim_link.usb_serial_ports", return_value=["COM3", "COM11"]), P("sim_link.sys.platform", "win32"):
+            self.assertEqual(sim_link.find_port(), "COM8")  # several: keep the old default, --port chooses
+
+    def test_never_another_kind_of_usb_device_on_the_pi(self):
+        """A USB-serial adapter (/dev/ttyUSB*) is not a Dabao: never auto-picked, never sent `boot`."""
+        import sim_link
+        with mock.patch("sim_link.usb_serial_ports", return_value=["/dev/ttyUSB0"]), \
+                mock.patch("sim_link.sys.platform", "linux"):
+            self.assertEqual(sim_link.find_port(), "/dev/ttyACM0")
+
+    def test_dashboard_port_is_fixed_not_guessed(self):
+        """The dashboard runs for hours across bootloader/app modes: it keeps the fixed default."""
+        import sim_link
+        with mock.patch("sim_link.usb_serial_ports", return_value=["COM7"]), \
+                mock.patch("sim_link.sys.platform", "win32"):
+            self.assertEqual(sim_link.default_port(), "COM8")
+
+    def test_bluetooth_ports_are_not_usb(self):
+        import sim_link
+        ports = [types.SimpleNamespace(device="COM8", vid=None), types.SimpleNamespace(device="COM11", vid=0x1209)]
+        with mock.patch.dict(sys.modules, _fake_list_ports(ports)):
+            self.assertEqual(sim_link.usb_serial_ports(), ["COM11"])
+
+    def test_port_exists_on_windows_asks_the_port_list(self):
+        import sim_link
+        ports = [types.SimpleNamespace(device="COM11", vid=0x1209)]
+        with mock.patch.dict(sys.modules, _fake_list_ports(ports)), mock.patch("sim_link.sys.platform", "win32"):
+            self.assertTrue(sim_link.port_exists("COM11"))
+            self.assertTrue(sim_link.port_exists("com11"))
+            self.assertFalse(sim_link.port_exists("COM8"))
+        with mock.patch("sim_link.sys.platform", "linux"):
+            self.assertTrue(sim_link.port_exists(__file__))
+            self.assertFalse(sim_link.port_exists("/dev/does-not-exist"))
+
+
+def _fake_list_ports(ports):
+    """sys.modules entries for a pretend `serial.tools.list_ports` that lists `ports`."""
+    lp = types.ModuleType("serial.tools.list_ports")
+    lp.comports = lambda: ports
+    tools = types.ModuleType("serial.tools")
+    tools.list_ports = lp
+    return {"serial.tools": tools, "serial.tools.list_ports": lp}
+
+
+class TestIntegrationApi(unittest.TestCase):
+    """Shot 2: other systems read the bench through /api/v1, and never get a key."""
+
+    def setUp(self):
+        import tempfile
+        from pathlib import Path
+        import dashboard
+        self.dir = tempfile.TemporaryDirectory()
+        self.b = dashboard.Board("simulated", fake=True)
+        self.b.station.path, self.b.station.rows = Path(self.dir.name) / "s.json", []
+        self.b.connect()
+        self.c = dashboard.create_app(self.b).test_client()
+
+    def tearDown(self):
+        self.dir.cleanup()
+
+    def test_sim_and_subscribers_without_keys(self):
+        s = self.c.get("/api/v1/sim").get_json()
+        self.assertEqual((s["api"], s["present"], s["simulated"], s["fingerprint"], s["key_origin"]),
+                         ("open-sim/v1", True, True, "7d2ed9", "test"))
+        b = self.b
+        b.st_call(b.station.detect)
+        b.wt_prepare("provision"); b.wt_send()
+        b.st_call(b.station.register, "Line 3 sensor")
+        s = self.c.get("/api/v1/sim").get_json()
+        subs = self.c.get("/api/v1/subscribers").get_json()["subscribers"]
+        self.assertEqual((s["key_origin"], s["label"], s["status"]), ("chip", "Line 3 sensor", "active"))
+        self.assertEqual([(r["label"], r["fingerprint"], r["status"]) for r in subs],
+                         [("Line 3 sensor", s["fingerprint"], "active")])
+        key = b.demo.link.sim.k.hex()  # the simulated chip's real key: must appear nowhere
+        for path in ("/api/v1/sim", "/api/v1/subscribers"):
+            body = self.c.get(path).get_data(as_text=True).lower()
+            self.assertNotIn(key, body)
+            self.assertNotIn("sealed", body)
+
+    def test_unplugged_sim_is_not_reported_as_present(self):
+        self.b.fake, self.b.port = False, "/dev/does-not-exist"
+        with mock.patch("sim_link.sys.platform", "linux"):
+            s = self.c.get("/api/v1/sim").get_json()
+        self.assertEqual((s["present"], s["imsi"], s["fingerprint"]), (False, None, None))
+
+    def test_client_survives_broken_replies(self):
+        """A half-sent, HTML or wrong-shape reply must be retried, not crash the live watcher."""
+        import http.client
+        import api_client
+        for exc in (ValueError("not JSON"), KeyError("subscribers"), http.client.IncompleteRead(b"")):
+            self.assertIsInstance(exc, api_client.ERRORS)
+
+    def test_client_turns_changes_into_sentences(self):
+        from api_client import changes
+        sim = dict(present=True, imsi="001010000000002", fingerprint="3f9a1c", key_origin="chip", label=None)
+        row = dict(imsi="001010000000002", label="Line 3 sensor", fingerprint="3f9a1c", status="active", result=None)
+        empty = dict(sim=dict(sim, present=False), subscribers=[])
+        plugged = dict(sim=dict(sim, fingerprint="7d2ed9", key_origin="test"), subscribers=[])
+        issued = dict(sim=sim, subscribers=[])
+        registered = dict(sim=sim, subscribers=[row])
+        passed = dict(sim=sim, subscribers=[dict(row, result="PASSED 4/4")])
+        retired = dict(sim=dict(sim, fingerprint="7d2ed9", key_origin="test"),
+                       subscribers=[dict(row, result="PASSED 4/4", status="retired")])
+        steps = [changes(a, b) for a, b in [(empty, plugged), (plugged, issued), (issued, registered),
+                                            (registered, passed), (passed, retired), (retired, retired)]]
+        self.assertTrue(steps[0][0].startswith("SIM plugged in: IMSI 001010000000002"))
+        self.assertEqual(steps[1], ["New key issued in the chip: fingerprint 3f9a1c"])
+        self.assertEqual(steps[2], ["Registered 'Line 3 sensor' (IMSI 001010000000002, key 3f9a1c)"])
+        self.assertEqual(steps[3], ["Acceptance test PASSED 4/4: 'Line 3 sensor' (IMSI 001010000000002, key 3f9a1c)"])
+        self.assertEqual(steps[4], ["SIM back on the public test key 7d2ed9",
+                                    "Retired 'Line 3 sensor' (IMSI 001010000000002, key 3f9a1c)"])
+        self.assertEqual(steps[5], [])
+
+
+
+class TestPortAfterReset(unittest.TestCase):
+    """On the board: after a RESET the Dabao came back as ttyACM1. The Pi dashboard must follow it."""
+
+    def test_explicit_port_is_kept(self):
+        from sim_link import resolve_port
+        self.assertEqual(resolve_port("/dev/ttyACM5"), "/dev/ttyACM5")
+        self.assertEqual(resolve_port("COM8"), "COM8")
+
+    def test_auto_follows_the_usb_id(self):
+        import sim_link
+        with mock.patch.object(sim_link.glob, "glob", return_value=["/dev/serial/by-id/usb-Baochip_Dabao_X-if02"]), \
+                mock.patch.object(sim_link.os.path, "realpath", return_value="/dev/ttyACM1"):
+            self.assertEqual(sim_link.resolve_port("auto"), "/dev/ttyACM1")
+        with mock.patch.object(sim_link.glob, "glob", return_value=[]):
+            self.assertEqual(sim_link.resolve_port("auto"), "/dev/ttyACM0")
+
+    def test_dashboard_default_is_auto_on_linux_only(self):
+        import sim_link
+        with mock.patch("sim_link.sys.platform", "linux"):
+            self.assertEqual(sim_link.dashboard_port(), "auto")
+        with mock.patch("sim_link.sys.platform", "win32"):
+            self.assertEqual(sim_link.dashboard_port(), "COM8")
+
+if __name__ == "__main__":  # last, so every test class above is defined before it runs
+    unittest.main()
