@@ -41,7 +41,7 @@ Command-line version on the Pi: `cd ~/open-sim-pi && python3 boot_chip.py && pyt
 **Protocol** (one line in, one line out):
 | Send | Reply |
 |---|---|
-| `sim info` | `IMSI 001010000000001 KI_FP 465b…a6bc SQN <12 hex>` |
+| `sim info` | `IMSI 001010000000001 KI_FP 7d2ed9 SQN <12 hex>` |
 | `sim apdu <hex>` (spaces allowed) | `R <data> <SW>` or `R <SW>`, uppercase hex |
 | `sim reset-sqn` | `OK` |
 | bad hex | `ERR bad hex` |

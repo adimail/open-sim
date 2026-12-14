@@ -5,6 +5,8 @@ It knows the subscriber's key (like a real operator does), builds challenges
 """
 import os
 
+from cryptography.hazmat.primitives.ciphers import Cipher, algorithms, modes
+
 from milenage import Milenage
 
 # 3GPP TS 35.208 Test Set 1: public test values, the same ones the chip uses.
@@ -13,9 +15,15 @@ TEST_OP = bytes.fromhex("cdc202d5123e20f62b6d676ac72cb318")
 AMF = bytes.fromhex("8000")  # "separation bit" set, as for 4G
 
 
+def _aes_ecb(key: bytes, block: bytes, decrypt=False) -> bytes:
+    c = Cipher(algorithms.AES(key), modes.ECB())
+    op = c.decryptor() if decrypt else c.encryptor()
+    return op.update(block) + op.finalize()
+
+
 def fingerprint(key: bytes) -> str:
-    h = key.hex()
-    return f"{h[:4]}…{h[-4:]}"
+    """Key check value: first 3 bytes of AES_K(0^16), as 6 hex. Reveals no key bits."""
+    return _aes_ecb(key, bytes(16))[:3].hex()
 
 
 def sqn_bytes(n: int) -> bytes:

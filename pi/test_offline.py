@@ -2,7 +2,7 @@
 import unittest
 
 from milenage import Milenage
-from network import Network, TEST_K, TEST_OP, sqn_bytes
+from network import Network, TEST_K, TEST_OP, sqn_bytes, fingerprint, _aes_ecb
 from login import decode_imsi
 from sim_link import parse_r, SimError
 
@@ -90,3 +90,10 @@ class TestGlassBox(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class TestFingerprint(unittest.TestCase):
+    def test_fingerprint_is_kcv(self):
+        self.assertEqual(fingerprint(TEST_K), "7d2ed9")  # same as the chip's keys.rs
+        self.assertEqual(fingerprint(TEST_K), _aes_ecb(TEST_K, bytes(16))[:3].hex())
+        self.assertNotIn(fingerprint(TEST_K), TEST_K.hex())

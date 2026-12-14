@@ -40,7 +40,7 @@ Built for the CrossBar Dabao Open Hardware hackathon. Background and motivation:
 | **Fake network** | MAC in AUTN is forged | `98 62`: authentication error | `FAKE NETWORK BLOCKED` |
 | **Wrong key** | An impostor network without the SIM's key | `98 62` | `FAKE NETWORK BLOCKED` |
 
-**The secret key never leaves the chip.** The dashboard shows only its fingerprint (`465b…a6bc`).
+**The secret key never leaves the chip.** The dashboard shows only its fingerprint (`7d2ed9`).
 
 The dashboard also shows **"Inside the SIM"**: the five steps of each authentication (challenge → unmask SQN → is this our network? → is the challenge new? → answer), with the step that stopped an attack marked in red.
 
@@ -64,7 +64,7 @@ The dashboard also shows **"Inside the SIM"**: the five steps of each authentica
 
 | Send | Reply |
 |---|---|
-| `sim info` | `IMSI 001010000000001 KI_FP 465b…a6bc SQN 000000000003` |
+| `sim info` | `IMSI 001010000000001 KI_FP 7d2ed9 SQN 000000000003` |
 | `sim apdu <hex>` | `R <data> <SW>` or `R <SW>` (uppercase hex) |
 | `sim reset-sqn` | `OK` |
 | bad input | `ERR bad hex` |

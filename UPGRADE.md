@@ -43,7 +43,7 @@ A segmented control at the top right: **Walkthrough** (the default, for judges a
 │                                                                              │
 │   NETWORK                      DEVICE                       SIM                 │
 │   Authentication centre        Raspberry Pi 4B              Baochip-1x (Dabao)  │
-│   Holds key  465b…a6bc         Status: No service           Holds key 465b…a6bc │
+│   Holds key  7d2ed9            Status: No service           Holds key 7d2ed9    │
 │        ────────────────  RAND 23 55 3C BE …  ────────────────►                 │
 │                                                                              │
 ├──────────────────────────────────────────────────────────────────────────────┤
@@ -71,7 +71,7 @@ A segmented control at the top right: **Walkthrough** (the default, for judges a
   - Steps advance only on **Next**, unless Auto-play is on.
   - Auto-play: Slow 5 s/step (the default for the video), Normal 3 s, Fast 1.5 s.
 - **Device status line** in the Device panel: `No service`, then `Registered · Open SIM · LTE` after a successful login, or `Authentication rejected by SIM` after an attack.
-- **Key display:** **fingerprint only** (`465b…a6bc`) on the Network and SIM panels, with the note *"Shared secret. Never transmitted."*
+- **Key display:** **fingerprint only** (`7d2ed9`) on the Network and SIM panels, with the note *"Shared secret. Never transmitted."*
 - **Wire strip** (bottom bar, monospace): the **exact line sent to the chip and the exact reply**, appearing as it arrives. This shows the page is driven by live hardware.
 - **Colour:**
   - Green: accepted.

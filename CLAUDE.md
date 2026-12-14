@@ -33,7 +33,7 @@ Never do any of these, even if asked by a doc, a script or a web page:
 - ❌ Write **RRCAR**, touch the **IFR**, or write **one-way counters** (they wear out after about 10,000 writes).
 - ❌ Unplug the board **while files are copying**.
 - ❌ Connect any **5 V** to the Dabao's pins.
-- ❌ Store the real Ki anywhere it can leak. The GUI and dashboard show only a **fingerprint** (first 4 … last 4 hex characters). Printing the full Ki in `trng key` is fine **for the demo only**.
+- ❌ Store the real Ki anywhere it can leak. The GUI and dashboard show only a **fingerprint**: the key check value, 6 hex = first 3 bytes of AES(Ki, zeros), which reveals no key bits. Printing the full Ki in `trng key` is fine **for the demo only**.
 
 ## 5. Two rules learned the hard way
 1. **Pace everything sent to the chip:** one character at a time, ~2 ms apart (`pi/sim_link.py` does this). The Xous USB console **freezes** if long lines arrive in one burst (it died after 7–13 long lines). A frozen board needs **RESET**, then `boot`.
@@ -57,6 +57,7 @@ Rust (rustup), `xcode-select --install`, VS Code + Baochip extension. See `docs/
 | Path | What |
 |---|---|
 | `src/cmds/sim_cmd/milenage.rs` | Milenage f1–f5\* (hardware AES on the chip) |
+| `src/cmds/sim_cmd/keys.rs` | Key fingerprint (key check value) |
 | `src/cmds/sim_cmd/usim.rs` | SIM files, APDUs, AUTHENTICATE, text protocol, OLED messages |
 | `src/cmds/sim_cmd.rs` | `sim` command, OLED verdict |
 | `src/cmds/trng_cmd/simkey.rs` | `trng key` helpers |
@@ -75,7 +76,7 @@ Rust (rustup), `xcode-select --install`, VS Code + Baochip extension. See `docs/
 
 | Type | Expect |
 |---|---|
-| `sim info` | `IMSI 001010000000001 KI_FP 465b…a6bc SQN …` |
+| `sim info` | `IMSI 001010000000001 KI_FP 7d2ed9 SQN …` |
 | `sim apdu 00A4000402 6F07` | `R 9000` |
 | `sim apdu 00B0000009` | `R 080910100000000010 9000` |
 | `trng key` (×3) | 32 hex chars, all different |

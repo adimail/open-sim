@@ -2,7 +2,7 @@
 //! protocol the Pi uses. Pure: no Xous/hardware deps, unit-tested on the laptop.
 //!
 //! Protocol (NEXT-STEPS.md B1), one line in, one line out:
-//!   `sim info`         -> `IMSI <imsi> KI_FP <first4>…<last4> SQN <12 hex>`
+//!   `sim info`         -> `IMSI <imsi> KI_FP <kcv 6 hex> SQN <12 hex>`
 //!   `sim apdu <hex>`   -> `R <data hex> <SW>` or `R <SW>` (hex is uppercase, spaces in input ok)
 //!   `sim reset-sqn`    -> `OK`
 //!   bad input          -> `ERR <reason>`
@@ -10,6 +10,7 @@
 //! Keys are the public 3GPP TS 35.208 Test Set 1 values (demo only). Nothing is
 //! stored: SQN lives in RAM and resets on reboot. No ReRAM, keystore or counters.
 
+use super::keys;
 use super::milenage::Milenage;
 
 // ---- demo keys: 3GPP TS 35.208 Test Set 1 (public test values, not a real SIM) ----
@@ -62,12 +63,6 @@ pub fn from_hex(s: &str) -> Option<Vec<u8>> {
     digits.chunks(2).map(|p| Some(val(p[0])? << 4 | val(p[1])?)).collect()
 }
 
-/// first 4 … last 4 hex characters. Never print a full key outside `trng key`.
-pub fn fingerprint(key: &[u8]) -> String {
-    let hex = to_hex(key).to_lowercase();
-    format!("{}…{}", &hex[..4], &hex[hex.len() - 4..])
-}
-
 fn sqn_to_bytes(v: u64) -> [u8; 6] {
     let b = v.to_be_bytes();
     let mut o = [0u8; 6];
@@ -98,7 +93,7 @@ impl Usim {
     pub fn new_test_set_1() -> Self {
         Usim {
             mil: Milenage::with_op(&TEST_K, &TEST_OP),
-            ki_fp: fingerprint(&TEST_K),
+            ki_fp: keys::fingerprint(&TEST_K),
             selected: None,
             sqn_ms: 0,
         }
@@ -339,7 +334,8 @@ mod tests {
     #[test]
     fn info_line() {
         let s = Usim::new_test_set_1();
-        assert_eq!(s.info(), "IMSI 001010000000001 KI_FP 465b…a6bc SQN 000000000000");
+        assert_eq!(s.info(), "IMSI 001010000000001 KI_FP 7d2ed9 SQN 000000000000");
+        assert_eq!(keys::fingerprint(&TEST_K), "7d2ed9"); // = openssl AES-128-ECB of zeros, first 3 bytes
     }
 
     /// Test Set 1 challenge end to end: SIM answers with the spec's RES, CK, IK.

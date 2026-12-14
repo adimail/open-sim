@@ -31,7 +31,7 @@ SCENARIOS = {
 
 
 def parse_info(line: str) -> dict:
-    """'IMSI 0010… KI_FP 465b…a6bc SQN 00000000000A' -> dict."""
+    """'IMSI 0010… KI_FP 7d2ed9 SQN 00000000000A' -> dict."""
     p = line.split()
     d = dict(zip(p[0::2], p[1::2]))
     return dict(imsi=d.get("IMSI"), fp=d.get("KI_FP"), sqn=int(d["SQN"], 16) if "SQN" in d else None)

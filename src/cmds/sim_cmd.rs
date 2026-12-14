@@ -2,6 +2,7 @@
 //! (host-tested in D:\Dabao\host-tests); this file only connects them to the shell
 //! and to the SIM's own OLED screen.
 
+mod keys;
 mod milenage;
 mod usim;
 
