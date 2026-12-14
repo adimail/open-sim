@@ -170,8 +170,24 @@ Both implementations (chip Rust and Pi Python) reproduce **3GPP TS 35.208 Test S
 
 - **On the real chip** with its hardware AES, this challenge returns exactly `DB08 A54211D5E3BA50BF 10 B40BA9A3…F8CB 10 F769BCD7…3441`.
 - **Laptop tests:** `cd host-tests && cargo test`: 41/41 (the chip's own source files, compiled for the laptop), including the full key lifecycle and the station commands.
-- **Python tests:** `cd pi && uv run python -m unittest test_offline`: 39/39, including "Python AUTN = Rust AUTN", unsealing a chip-made key and the whole provisioning bench.
+- **Python tests:** `cd pi && uv run python -m unittest test_offline`: 61/61, including "Python AUTN = Rust AUTN", unsealing a chip-made key and the whole provisioning bench.
 - **Stress:** 10 rounds of login + replay + fake on the chip, all correct, 30 OLED updates.
+- **An independent network core agrees:** with challenges built by **Osmocom**'s `osmo-auc-gen` (libosmocore, the open-source mobile core behind OsmoHLR), the real chip passed **5/5**, and its answer matched Osmocom's expected answer exactly (RES `e6a719007ee83a86` = XRES). See [docs/integrations.md](docs/integrations.md).
+
+### What this means for 4G and 5G
+
+Open SIM speaks **the same authentication as 4G and 5G networks**: an independent network core (Osmocom) issued the challenges, and our chip's answers matched exactly. With the SIM contacts and the operator loading its key, a **private** 4G/5G network could accept it. That's our next step.
+
+| | Status |
+|---|---|
+| Same login maths as 4G/5G (Milenage, 3GPP TS 35.206) | ✅ proven: Test Set 1 and Osmocom |
+| A standard core accepts its answers | ✅ proven: chip RES = Osmocom XRES |
+| SIM contacts, so a phone or modem can talk to it (ISO 7816 via BIO) | ⏭ next step |
+| Full USIM file set a phone reads at start-up | ⏭ next step |
+| Operator loads IMSI + K + OPc into its core (e.g. Open5GS) | ⏭ next step (the station already holds them after unsealing) |
+| 5G subscriber-ID hiding (SUCI) | ⏭ optional for private networks |
+
+It will **not** work on public operators' networks: they accept only SIMs they issue, with their own keys.
 
 ---
 

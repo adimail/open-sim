@@ -42,7 +42,13 @@ The log shows the exact `osmo-auc-gen` command that built each challenge (the ke
 
 Already proven without the board: our Milenage reproduces Osmocom's own published `osmo-auc-gen` test outputs (`test_offline.TestOsmocom`).
 
+**Say this (the real win):**
+> "Open SIM speaks the same authentication as 4G and 5G networks: an independent network core (Osmocom) issued the challenges, and our chip's answers matched exactly. With the SIM contacts and the operator loading its key, a private 4G/5G network could accept it. That's our next step."
+
+**Proven on the real board, 15 Dec:** `login.py --network osmocom all` → **5/5**; the chip's RES `e6a719007ee83a86` = Osmocom's expected XRES.
+
 ## Don't claim
+- "Works on any 4G/5G network" or "works with Jio / Airtel / any operator": public operators accept only SIMs they issue, with their own keys. Say **"private 4G/5G networks, next step"**.
 - "Works in a phone": that needs the SIM-card contacts (ISO 7816 via BIO). It's a stretch goal.
 - "Integrated with Open5GS / Osmocom": say **"compatible with"**. Loading subscribers into a core is the next step.
 - Never film with `--fake` or the "SIMULATED SIM" banner.
