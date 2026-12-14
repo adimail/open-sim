@@ -13,7 +13,7 @@ Instructions for Claude Code on **any team laptop**. Read all of this, then `PRO
 - Give the user **short one-line commands**. Long pasted lines get split in their terminal and break; for anything long, write a script file and give the one line that runs it.
 
 ## 2. The project in one paragraph
-**Open SIM:** the Dabao board acts as a **SIM card** whose code, key and chip design anyone can inspect. A **Raspberry Pi 4B** plays the **phone and the network** and serves a **web dashboard**. The SIM proves who it is with a secret key (**K / Ki**) and the 3GPP **Milenage** recipe (AES-128), refuses **fake networks** (wrong MAC → `9862`) and **replayed** challenges (old SQN → `DC…` sync failure), and shows its own verdict on an **OLED** wired to the chip.
+**Open SIM:** built for **operators of private 4G/5G networks** (factories, campuses, labs) who issue their own SIMs but must trust a closed chip. The Dabao board acts as a **SIM card** whose code, key and chip design anyone can inspect. A **Raspberry Pi 4B** plays the **phone and the network** and serves a **web dashboard**. The SIM proves who it is with a secret key (**K / Ki**) and the 3GPP **Milenage** recipe (AES-128), refuses **fake networks** (wrong MAC → `9862`) and **replayed** challenges (old SQN → `DC…` sync failure), and shows its own verdict on an **OLED** wired to the chip.
 
 **Status: the full demo works** (Pi → USB → Dabao, 5/5 scenarios, dashboard). See `PROGRESS.md`.
 

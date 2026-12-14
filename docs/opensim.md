@@ -65,11 +65,16 @@ The gap: a SIM whose logic and key run inside a chip whose design is published. 
 - **Not every block is open.** CrossBar states that some third-party blocks on the chip are closed.
 - **The SIM is one link.** The phone's own chips and the network's weaknesses remain.
 
-## Who cares
+## Who it's for
+
+**Primary user: operators of private 4G/5G networks.** Factories, ports, mines, campuses, hospitals and labs now run their own mobile networks, often on open-source cores (Open5GS, srsRAN, free5GC). They pick their own subscriber keys and program their own SIMs, yet the chip holding those keys is still a closed product they must trust. Open SIM is built for them: the SIM logic, the key handling and the chip design are all open to their own audit, and they can change the SIM for their network without a vendor.
+
+In our demo the Raspberry Pi plays that private network: its authentication centre (the HSS in 4G, the UDM in 5G: the server that holds each SIM's key and issues challenges) and a device on it.
+
+## Who else cares
 
 | Group                                | Why                                                                    |
 | ------------------------------------ | ---------------------------------------------------------------------- |
-| Private 4G/5G networks               | They issue their own SIMs and could verify the chip holding their keys |
 | Telecom security researchers         | A fully inspectable SIM to study                                       |
 | Governments and high-assurance users | Verifiable, sovereign telecom parts                                    |
 | IoT device makers                    | Integrated SIMs put the SIM on the device's main chip                  |

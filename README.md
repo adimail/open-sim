@@ -1,8 +1,23 @@
 # Open SIM
 
-**A SIM card whose code, keys and chip design anyone can inspect.**
+**An inspectable SIM for private 4G/5G networks: code, keys and chip design anyone can check.**
 
 Every phone proves who it is to a mobile network with a secret key locked inside a SIM, and nobody outside a few manufacturers can check the chips that hold those keys. Open SIM runs the SIM's job on the **Baochip-1x** (Dabao board), a microcontroller whose design is published down to the RTL. It does real 3GPP authentication (Milenage), refuses fake networks and replayed challenges, and shows its own verdict on its own screen.
+
+## Who it's for
+
+**Organisations that run their own private 4G/5G network**: factories, ports, mines, campuses, hospitals and research labs. They already run open-source network cores (for example Open5GS or srsRAN) and issue their own SIMs with their own keys. But the chip that holds those keys is still a closed box from a SIM vendor.
+
+Open SIM gives them a SIM they can audit end to end:
+
+| A private-network operator asks | Open SIM answers |
+|---|---|
+| "What code touches our subscriber keys?" | All of it is in this repo (Rust, about 650 lines for the SIM logic) |
+| "Does the chip do what its design says?" | The Baochip-1x design is published down to the RTL (the chip's circuit source) |
+| "Will it refuse a fake base station?" | Yes: forged challenges are refused on the chip, and its own screen says so |
+| "Can we customise it for our network?" | Yes: change the code, rebuild, reflash. No vendor in the loop |
+
+Other groups benefit too (telecom security researchers, IoT makers, high-assurance users), but the private-network operator is who we design for.
 
 Built for the CrossBar Dabao Open Hardware hackathon. Background and motivation: [docs/opensim.md](docs/opensim.md).
 
@@ -12,7 +27,8 @@ Built for the CrossBar Dabao Open Hardware hackathon. Background and motivation:
 
 ```
  Laptop browser ──LAN──► Raspberry Pi 4B ──USB──► Dabao (Baochip-1x) = the SIM
-   dashboard               "phone + network"        key + Milenage inside the chip
+   dashboard               "device + private        key + Milenage inside the chip
+                            network's auth centre"
                                                     OLED shows the SIM's own verdict
 ```
 
