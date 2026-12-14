@@ -102,7 +102,7 @@ The dashboard also shows **"Inside the SIM"**: the five steps of each authentica
 - `network.py` + `milenage.py`: the operator's authentication centre: builds challenges with a fresh SQN, checks RES, verifies resync tokens.
 - `sim_link.py`: the "phone": sends commands to the chip over USB serial.
 - `login.py`: the five scenarios (also a command-line tool).
-- `dashboard.py` + `static/index.html`: the web dashboard (Flask).
+- `dashboard.py`: the web dashboard (Flask). Page in `templates/` (Jinja: `base.html`, `bench.html`, one partial per panel), styles and script in `static/css/bench.css` and `static/js/bench.js`.
 
 **Text protocol** (one line in, one line out):
 

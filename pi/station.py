@@ -50,7 +50,6 @@ class Station:
         self.verify = None  # acceptance test in progress: {check: tone}, or None
         self.verify_done = False
         self.evidence = {}  # {check: the chip's exact reply}
-        self.rev = "unknown"  # station code revision (git), set by the dashboard
         self.port = ""
         self.simulated = False
 
@@ -137,7 +136,7 @@ class Station:
         result = f"{'PASSED' if passed == len(CHECKS) else 'FAILED'} {passed}/{len(CHECKS)}"
         if r:
             r.update(result=result, checked=now(), chip_counts=counts, certificate=dict(
-                result=result, date=time.strftime("%Y-%m-%d %H:%M:%S %Z"), station_rev=self.rev,
+                result=result, date=time.strftime("%Y-%m-%d %H:%M:%S %Z"),
                 port=self.port, simulated=self.simulated,
                 sim=dict(label=r["label"], imsi=r["imsi"], iccid="8901000000000000001F", fp=r["fp"],
                          origin="made inside the chip (TRNG)"),

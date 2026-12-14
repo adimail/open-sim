@@ -8,13 +8,12 @@ The secret key never appears here: only its fingerprint.
 """
 import argparse
 import os
-import subprocess
 import threading
 import time
 from pathlib import Path
 
 import serial
-from flask import Flask, jsonify, request, send_from_directory
+from flask import Flask, jsonify, render_template, request
 
 from glassbox import steps
 from login import Demo
@@ -53,7 +52,7 @@ class Board:
         self.port = "simulated" if fake else port
         self.wt = None
         self.station = Station(HERE / "data" / ("subscribers-simulated.json" if fake else "subscribers.json"))
-        self.station.rev, self.station.port, self.station.simulated = code_rev(), self.port, fake
+        self.station.port, self.station.simulated = self.port, fake
         self.screen = None  # last `sim screen` readback: {state, text, t}
         self.sim_t = None  # when self.sim was last read from the chip
         self.lock = threading.Lock()
@@ -226,7 +225,7 @@ class Board:
             finally:
                 self.lock.release()
         return dict(connected=self.demo is not None, port=self.port, error=self.error, simulated=self.fake,
-                    port_present=present, screen=self.screen, sim_t=self.sim_t, rev=self.station.rev,
+                    port_present=present, screen=self.screen, sim_t=self.sim_t,
                     station=self.station.view(self.demo),
                     wire=self.wire(),
                     sim=self.sim, stats=self.stats, net_sqn=self.net.sqn, net_fp=self.net.k_fp, idle_steps=steps(None),
@@ -234,15 +233,11 @@ class Board:
 
 
 def create_app(board: Board) -> Flask:
-    app = Flask(__name__, static_folder=None)
+    app = Flask(__name__)  # pages from templates/, CSS, JS and fonts from static/
 
     @app.get("/")
     def index():
-        return send_from_directory(HERE / "static", "index.html")
-
-    @app.get("/fonts/<path:name>")
-    def fonts(name):
-        return send_from_directory(HERE / "static" / "fonts", name, max_age=86400)
+        return render_template("bench.html")
 
     @app.get("/api/state")
     def state():
@@ -289,19 +284,6 @@ def create_app(board: Board) -> Flask:
         return jsonify(board.run(name))
 
     return app
-
-
-def code_rev() -> str:
-    """Git revision of this station code, for certificates ('unknown' on a copy without git)."""
-    try:
-        out = subprocess.run(["git", "-C", str(HERE), "rev-parse", "--short", "HEAD"], capture_output=True,
-                             text=True, timeout=3)
-        rev = out.stdout.strip()
-        dirty = subprocess.run(["git", "-C", str(HERE), "status", "--porcelain", "--", "."], capture_output=True,
-                               text=True, timeout=3).stdout.strip()
-        return (rev + ("+changes" if dirty else "")) if rev else "unknown"
-    except (OSError, subprocess.SubprocessError):
-        return "unknown"
 
 
 def main():
