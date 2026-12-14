@@ -18,10 +18,11 @@
 | Dashboard reconnects by itself after RESET | ✅ ~30 s, no clicks (board came back as `ttyACM1`: fixed) |
 | **Osmocom**: challenges from `osmo-auc-gen`, chip answers | ✅ 5/5, chip RES = Osmocom's XRES exactly |
 | Read-only integration API `/api/v1/sim`, `/api/v1/subscribers` | ✅ fingerprints only |
+| Review fixes (Om, 15 Dec): retired key never returns; old counter never returns; bench thread safety; JSON-only POSTs | ✅ flashed: 5/5, Osmocom 5/5, `sim test-key now` + RESET → test key, retired key gone |
 
 **Safety check of the RRAM writes** (done before flashing): slots 1000/1001 sit in the keystore's **Application** range (384–1920), which Xous reserves for user apps. The keystore refuses any other index, so boot keys, IFR and one-way counters can't be reached. One RRAM write per accepted login.
 
-Tests: host **41/41**, Python **61/61** (on the Pi).
+Tests: host **44/44**, Python **65/65** (on the Pi).
 
 ## Run the demo
 1. Pi on, LAN cable to the laptop (Internet Connection Sharing on), Dabao + OLED in a **black USB port** on the Pi.
