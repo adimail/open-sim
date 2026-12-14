@@ -101,6 +101,36 @@ The dashboard also shows **"Inside the SIM"**: the five steps of each authentica
 
 ---
 
+## Why the Baochip-1x
+
+A SIM's whole job is to guard one secret. On a commercial SIM you trust the vendor's word about the chip doing that. The Baochip-1x lets you check instead:
+
+| What a trustworthy SIM needs | Commercial SIM chip | Baochip-1x |
+|---|---|---|
+| Know what the hardware does | Secret design, under NDA | **Design published down to the RTL** (the chip's circuit source code) |
+| Check the chip you hold is that design | Not possible | Package built for **IRIS** infrared inspection of the silicon |
+| Know what software touches the key | Closed operating system and applet | **Xous**, an open Rust microkernel, plus this repo |
+| A real random source to make keys | Inside the black box | On-chip **TRNG**, readable by our code |
+| Fast, standard crypto | Inside the black box | On-chip **AES** engine |
+| Keep the key away from code that parses outside messages | Vendor's claim | **MMU** (memory protection) with one process per Xous server |
+| Speak the SIM wire's exact timing | Fixed hardware | **BIO**: four small I/O processors at 700 MHz, programmable |
+
+**Features we use today, and what's next**
+
+| Chip feature | Used for | Status |
+|---|---|---|
+| AES engine | Milenage (all 3GPP functions), key fingerprint, sealing new keys | ✅ on the board |
+| TRNG | Every new SIM key (`sim provision`) | ✅ code done, host-tested; on-board check pending |
+| Xous OS (Rust, MMU) | The SIM runs as a Rust app on an open microkernel | ✅ on the board |
+| I2C + OLED | The SIM's own verdict screen: the Pi can't fake what it says | ✅ on the board |
+| MMU key isolation | Ki and Milenage in their own Xous server, so the shell never sees the key | ⏭ next |
+| ReRAM / key store | Keep the key and anti-replay counter across reboots | ⏭ planned (today: RAM only, by choice) |
+| BIO | The real ISO 7816 SIM wire in place of USB | ⏭ stretch |
+
+The point isn't that this chip is unhackable. It's that **every layer a SIM depends on can be inspected**: no other SIM we know of runs on a chip like that.
+
+---
+
 ## Proof: official 3GPP test vectors
 
 Both implementations (chip Rust and Pi Python) reproduce **3GPP TS 35.208 Test Set 1** exactly:
