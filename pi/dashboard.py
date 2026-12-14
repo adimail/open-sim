@@ -19,7 +19,7 @@ from flask import Flask, Response, jsonify, render_template, request
 from glassbox import steps
 from login import Demo
 from network import Network
-from sim_link import SimLink, SimError, default_port
+from sim_link import SimLink, SimError, default_port, find_port
 from station import Station, StationError
 from trace import decode
 from walkthrough import Walkthrough
@@ -75,6 +75,7 @@ class Board:
             self.link = FakeLink()
         else:
             self.link = SimLink(self.port)
+            self.station.port = self.link.port  # the real ttyACM, for the header
         self.sim = parse_info(self.link.info())
         if self.sim.get("key") == "test" and self.sim.get("fp") != self.net.k_fp:
             self.net = Network()  # the chip rebooted and forgot its own key: follow it
@@ -96,7 +97,7 @@ class Board:
     def _send_boot(self):
         """Board is in bootloader mode: send `boot` once (same as pressing PROG). Nothing else."""
         s = serial.Serial()
-        s.port, s.baudrate, s.timeout, s.write_timeout = self.port, 1000000, 0.2, 2
+        s.port, s.baudrate, s.timeout, s.write_timeout = find_port(self.port), 1000000, 0.2, 2
         s.dtr = s.rts = False
         s.open()
         with s:
@@ -115,7 +116,7 @@ class Board:
             except SimError:
                 pass  # no app reply: probably still in bootloader mode
             except (serial.SerialException, OSError) as e:
-                self.error = f"Dabao not found on {self.port}. Plug it into a black USB port. ({e})"
+                self.error = f"Dabao not found on {find_port(self.port)}. Plug it into a black USB port. ({e})"
                 return
             self._close()
             try:
@@ -166,7 +167,13 @@ class Board:
                                t=round(time.time() * 1000), ref=self.link.wire_n)
 
     def port_present(self) -> bool:
-        return self.fake or os.path.exists(self.port)
+        """Connected: is the port we have open still there? (A RESET removes it, and the board
+        may come back under another ttyACM number.) Not connected: is any Dabao plugged in?"""
+        if self.fake:
+            return True
+        if self.link:
+            return os.path.exists(self.link.port)
+        return os.path.exists(find_port(self.port))
 
     # ---- walkthrough: prepare (network side), then send (to the chip, now) ----
     def _lost(self, e) -> dict:

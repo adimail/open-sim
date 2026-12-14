@@ -88,6 +88,24 @@ class TestGlassBox(unittest.TestCase):
         self.assertEqual(self.states(self.auth(sw="9862")), ["info", "info", "fail", "skip", "fail"])
 
 
+
+class TestFindPort(unittest.TestCase):
+    """After a RESET the Dabao can come back as ttyACM1: "auto" must follow it."""
+
+    def test_explicit_port_is_kept(self):
+        from sim_link import find_port
+        self.assertEqual(find_port("/dev/ttyACM5"), "/dev/ttyACM5")
+        self.assertEqual(find_port("COM8"), "COM8")
+
+    def test_auto_follows_the_usb_id(self):
+        from unittest import mock
+        import sim_link
+        with mock.patch.object(sim_link.glob, "glob", return_value=["/dev/serial/by-id/usb-Baochip_Dabao_X-if02"]), \
+                mock.patch.object(sim_link.os.path, "realpath", return_value="/dev/ttyACM1"):
+            self.assertEqual(sim_link.find_port("auto"), "/dev/ttyACM1")
+        with mock.patch.object(sim_link.glob, "glob", return_value=[]):
+            self.assertEqual(sim_link.find_port("auto"), "/dev/ttyACM0")
+
 if __name__ == "__main__":
     unittest.main()
 

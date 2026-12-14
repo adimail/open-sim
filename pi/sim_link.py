@@ -6,6 +6,8 @@ Talks the text protocol from NEXT-STEPS.md B1:
 IMPORTANT: the chip's USB console freezes if a long line arrives in one burst,
 so every command is sent ONE CHARACTER AT A TIME with a short gap (PACE_S).
 """
+import glob
+import os
 import sys
 import time
 from collections import deque
@@ -17,8 +19,26 @@ REPLY_PREFIXES = ("R ", "OK", "ERR", "IMSI ", "PROV ", "S ", "SCREEN ", "T ", "s
 # (an unknown command on older firmware): answer at once instead of a 5 s timeout
 
 
+AUTO = "auto"
+
+
 def default_port() -> str:
-    return "COM8" if sys.platform.startswith("win") else "/dev/ttyACM0"
+    return "COM8" if sys.platform.startswith("win") else AUTO
+
+
+def find_port(port: str = None) -> str:
+    """Turn "auto" into the Dabao's serial port right now (Linux).
+
+    The ttyACM number is not stable: after a RESET or a replug the board can come back as
+    /dev/ttyACM1 while ttyACM0 is still held open. Linux also names it by USB id, but that
+    name differs by mode (usb-Baochip_Baochip-1x_… flashing, usb-Baochip_Dabao_… app), so
+    it is looked up at every open, never fixed once at start.
+    """
+    port = port or default_port()
+    if port != AUTO:
+        return port
+    ids = sorted(glob.glob("/dev/serial/by-id/usb-Baochip_*"))
+    return os.path.realpath(ids[0]) if ids else "/dev/ttyACM0"
 
 
 class SimError(Exception):
@@ -40,7 +60,7 @@ def parse_trace(line: str) -> dict | None:
 
 class SimLink:
     def __init__(self, port: str = None, timeout: float = 5.0):
-        self.port = port or default_port()
+        self.port = find_port(port)
         self.timeout = timeout
         s = serial.Serial()
         s.port = self.port

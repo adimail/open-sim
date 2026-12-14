@@ -9,8 +9,8 @@ A bench with four stations, in order:
                replay and wrong key refused; then the SIM's own counts (`sim summary`)
 
 The subscriber list is saved to disk WITHOUT keys: fingerprints only. Keys live only in
-the station's memory (like the chip keeps its key only in RAM), so after a restart a SIM
-must be issued a new key before it can be verified again.
+the station's memory, so after a station restart a SIM must be issued a new key before it
+can be verified again. (The chip itself keeps its key through power-off, wrapped by its keystore.)
 """
 import json
 import time
@@ -25,7 +25,7 @@ EXPECT = {"login": "ok", "fake": "blocked", "replay": "blocked", "wrongkey": "bl
 EXPECT_REPLY = {"login": "accepted · DB 08 …", "fake": "refused · 98 62", "replay": "refused · DC 0E …",
                 "wrongkey": "refused · 98 62"}
 LIMITS = [
-    "The key is RAM-only: a reboot wipes it, and nothing is stored in the key store or ReRAM.",
+    "The key survives power-off only wrapped by the chip's keystore (2 app slots in RRAM); the plain key is never stored.",
     "The link is USB serial carrying the same APDUs a phone sends, not the ISO 7816 SIM contacts.",
     "The transport key that seals new keys is a public demo value.",
     "This is a developer-mode board, not a certified SIM; side channels were not evaluated.",
