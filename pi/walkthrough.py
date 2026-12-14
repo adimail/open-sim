@@ -168,7 +168,7 @@ class Walkthrough:
         for st in steps:
             st["ref"] = where.get(st["title"]) if st["state"] not in ("pending", "skip") else None
         return dict(name=p["name"], steps=steps, send_at=p["send_at"], sent=p["sent"] is not None,
-                    result=self._result(), panels=self._panels(), notes=p["notes"])
+                    result=self._result(), panels=self._panels(), notes=p["notes"], reply_ref=send)
 
     def _panels(self) -> dict:
         p, d = self.p, self.demo

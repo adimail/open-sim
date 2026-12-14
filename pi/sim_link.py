@@ -70,15 +70,22 @@ class SimLink:
         while b"\n" not in self._buf:
             if time.time() > deadline:
                 return None
-            self._buf += self.s.read(4096)
+            # read(1) returns as soon as a byte arrives; then take whatever else is waiting.
+            # (read(4096) would sit out the full 50 ms timeout on every reply.)
+            chunk = self.s.read(1)
+            if chunk:
+                chunk += self.s.read(self.s.in_waiting)
+            self._buf += chunk
         line, self._buf = self._buf.split(b"\n", 1)
         return line.decode("utf-8", "replace").strip("\r ")
 
-    def _record(self, direction: str, text: str, rtt_ms=None):
-        """One line of the protocol trace: wall-clock time, and for replies the measured
-        round trip (first character sent -> reply line received, including the 2 ms/char pacing)."""
+    def _record(self, direction: str, text: str, rtt_ms=None, resp_ms=None):
+        """One line of the protocol trace: wall-clock time, and for replies two measurements:
+        rtt  = first character sent -> reply received (includes our 2 ms/char sending pace)
+        resp = last character sent -> reply received (the chip's work plus USB, no pacing)"""
         self.wire_n += 1
-        self.wire.append(dict(n=self.wire_n, dir=direction, text=text, t=round(time.time() * 1000), rtt=rtt_ms))
+        self.wire.append(dict(n=self.wire_n, dir=direction, text=text, t=round(time.time() * 1000),
+                              rtt=rtt_ms, resp=resp_ms))
 
     def command(self, line: str) -> str:
         """Send one command, return the one reply line (ignores echo and log lines)."""
@@ -86,13 +93,15 @@ class SimLink:
         self._record(">", line)
         t0 = time.perf_counter()
         self._send(line)
+        t_sent = time.perf_counter()
         deadline = time.time() + self.timeout
         while True:
             got = self._read_line(deadline)
             if got is None:
                 raise SimError(f"no reply to {line!r} within {self.timeout}s (frozen? press RESET)")
             if got.startswith(REPLY_PREFIXES):
-                self._record("<", got, round((time.perf_counter() - t0) * 1000, 1))
+                t1 = time.perf_counter()
+                self._record("<", got, round((t1 - t0) * 1000, 1), round((t1 - t_sent) * 1000, 2))
                 return got
 
     # ---- protocol ----

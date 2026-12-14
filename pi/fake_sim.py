@@ -151,5 +151,6 @@ class FakeLink(SimLink):
         self._record(">", line)
         t0 = time.perf_counter()
         reply = self.sim.handle(line)
-        self._record("<", reply, round((time.perf_counter() - t0) * 1000, 1))
+        ms = round((time.perf_counter() - t0) * 1000, 2)
+        self._record("<", reply, ms, ms)
         return reply

@@ -329,3 +329,17 @@ class TestInstrument(unittest.TestCase):
             self.assertFalse(st["connected"])
             self.assertFalse(st["port_present"])
             self.assertIn("SIM not present", st["error"])
+
+
+class TestLiveTiming(unittest.TestCase):
+    def test_reply_has_response_time_and_exchange_points_at_it(self):
+        import dashboard
+        b = dashboard.Board("simulated", fake=True)
+        b.connect()
+        b.wt_prepare("replay"); b.wt_send()
+        b.wt_prepare("login"); v = b.wt_send()
+        reply = next(w for w in v["wire"] if w["n"] == v["reply_ref"])
+        self.assertEqual(reply["dir"], "<")
+        self.assertTrue(reply["text"].startswith("R "))
+        self.assertIsNotNone(reply["resp"])
+        self.assertLessEqual(reply["resp"], reply["rtt"])

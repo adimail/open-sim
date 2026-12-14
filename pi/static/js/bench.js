@@ -24,7 +24,7 @@ async function getState() {
   return st;
 }
 function absorb(r) {
-  if (r.wire) S.wire = r.wire;
+  if (r.wire && r.wire.length) S.wire = r.wire;
   if ("screen" in r) S.screen = r.screen;
   if (r.station) S.station = r.station;
   S.error = r.error || null;
@@ -51,6 +51,8 @@ function wrap10(text) {               // same greedy wrap as the chip's oled.rs:
   if (line) lines.push(line);
   return lines;
 }
+const fmtMs = ms => ms == null ? "" : ms < 10 ? ms.toFixed(1) : ms.toFixed(0);
+const wireLine = n => (S.wire || []).find(x => x.n === n);
 function stage() { return S.station ? S.station.stage : 0; }
 function connected() { return !!(S.st && S.st.connected); }
 
@@ -137,7 +139,8 @@ function renderPanel() {
     }).join("");
     h = `<h1>Acceptance test</h1><p class="lede">Four checks against the chip itself. A SIM ships only if it accepts its own network and refuses all three attacks. The result becomes a certificate.</p>
       <table class="checks"><thead><tr><th>Check</th><th>Expected reply from the SIM</th><th>Result</th></tr></thead><tbody>${rows}</tbody></table>
-      <div class="row"><button class="btn" id="a-verify" ${on && sg >= 3 ? "" : "disabled"}>Run acceptance test</button></div>`;
+      <div class="row"><button class="btn" id="a-verify" ${on && sg >= 3 ? "" : "disabled"}>Run acceptance test</button></div>
+      ${S.verifyMs != null ? `<p class="timing">All four checks, chip and station together: <b>${(S.verifyMs / 1000).toFixed(2)} s</b></p>` : ""}`;
   }
   // Polling re-renders every 2 s: rebuild the panel only when it changed, and keep
   // whatever is being typed in the label box (text, focus, cursor) across a rebuild.
@@ -180,22 +183,23 @@ function renderExchange() {
   $("seq-title").textContent = titles[w.name] || "Exchange";
   $("lanes").innerHTML = `<div class="${att ? "att" : ""}">${att ? "Attacker" : "Network"}</div><div>Device</div><div>SIM</div>`;
   const SRC = { network: att ? "attacker" : "network", device: "to the chip now", sim: "from the chip" };
-  const key = w.name + ":" + S.wi + ":" + w.sent, fresh = key !== S.animKey;  // animate only a new step
-  S.animKey = key;
+  S.seen = S.seen || new Set();
   $("seq").innerHTML = w.steps.map((s, k) => {
     const future = k > S.wi, cur = k === S.wi;
-    const vals = cur && s.values.length ? `<div class="vals">${s.values.map(v => `<span>${esc(v.label)}</span><span title="${esc(v.full)}">${esc(v.value)}</span>`).join("")}</div>` : "";
+    const id = w.name + ":" + k + ":" + w.sent, fresh = !future && !S.seen.has(id);  // animate a step once, when it happens
+    if (!future) S.seen.add(id);
+    const line = s.ref && wireLine(s.ref), ms = line && line.dir === "<" && line.resp != null ? `<span class="ms">chip ${fmtMs(line.resp)} ms</span>` : "";
+    const vals = !future && s.values.length ? `<div class="vals">${s.values.map(v => `<span>${esc(v.label)}</span><span title="${esc(v.full)}">${esc(v.value)}</span>`).join("")}</div>` : "";
     return `<div class="st ${future ? "future" : s.state} ${cur ? "cur" : ""}" data-ref="${s.ref ?? ""}">
       <div class="txt"><span class="num">${String(k + 1).padStart(2, "0")}</span><div>
-        <span class="ttl">${esc(s.title)}</span><span class="tag">${esc(SRC[s.source] || s.source)}</span>
+        <span class="ttl">${esc(s.title)}</span><span class="tag">${esc(SRC[s.source] || s.source)}</span>${ms}
         ${cur || !future ? `<div class="why">${esc(s.sentence)}</div>` : ""}${vals}</div></div>
-      ${arrowSvg(future ? null : s.arrow, att, cur && fresh, cur ? 64 : 46)}</div>`;
+      ${arrowSvg(future ? null : s.arrow, att, fresh, cur ? 64 : 46)}</div>`;
   }).join("");
   document.querySelectorAll(".st").forEach(el => { el.onmouseenter = () => highlight(+el.dataset.ref || null); el.onmouseleave = () => highlight(null); });
-  $("pos").textContent = `step ${S.wi + 1} / ${w.steps.length}`;
-  $("back").disabled = S.wi === 0; $("next").disabled = S.wi >= w.steps.length - 1;
-  const r = w.result, end = S.wi === w.steps.length - 1;
-  $("outcome").innerHTML = r && end ? `<div class="outcome ${r.tone}"><b>${{ ok: "PASS", blocked: "REFUSED", fail: "UNEXPECTED" }[r.tone]}</b><span>${esc(r.text)}<small>${esc(r.detail)}</small></span></div>` : "";
+  const r = w.result, end = S.wi === w.steps.length - 1, reply = w.sent && wireLine(w.reply_ref);
+  const timing = reply && reply.resp != null ? `<div class="timing">SIM answered in <b>${fmtMs(reply.resp)} ms</b> after the last character arrived · round trip ${fmtMs(reply.rtt)} ms, most of it our 2 ms per character sending pace</div>` : "";
+  $("outcome").innerHTML = r && end ? `<div class="outcome ${r.tone}"><b>${{ ok: "PASS", blocked: "REFUSED", fail: "UNEXPECTED" }[r.tone]}</b><span>${esc(r.text)}<small>${esc(r.detail)}</small>${timing}</span></div>` : "";
 }
 
 // ---------------------------------------------------------------- protocol trace
@@ -208,7 +212,7 @@ function renderTrace() {
     const bad = x.dir === "<" && /^R 98|^ERR/.test(x.text);
     return `<div class="tr ${x.dir === "<" ? "rx" : "tx"} ${bad ? "bad" : ""} ${S.hl === x.n ? "hl" : ""}" data-n="${x.n}">
       <span class="tm">${clock(x.t)}</span><span class="dir">${x.dir === ">" ? "TX" : "RX"}</span>
-      <span class="raw" title="${esc(x.text)}">${esc(x.text)}</span><span class="rtt">${x.rtt != null ? x.rtt.toFixed(0) + " ms" : ""}</span>
+      <span class="raw" title="${esc(x.text)}">${esc(x.text)}</span><span class="rtt" title="${x.rtt != null ? `response ${fmtMs(x.resp)} ms after the last character · round trip ${fmtMs(x.rtt)} ms incl. sending pace` : ""}">${x.resp != null ? `<b>${fmtMs(x.resp)}</b> ms` : ""}</span>
       <span class="dec">${esc(x.decode)}</span></div>`;
   }).join("");
   if (atBottom) el.parentElement.scrollTop = el.parentElement.scrollHeight;
@@ -293,29 +297,15 @@ async function doRegister() {
   await run(async () => { const r = await post("/api/station/register", { label: lab.value }); if (!r.error) S.sel = null; });
 }
 
-// the player: prepare (network side), step, send at the Delivery step, play to the end
-let timer = null;
-const sleep = ms => new Promise(r => setTimeout(r, ms));
+// one exchange, live: the station prepares the challenge (network steps appear),
+// sends it to the chip, and the SIM's steps appear the moment it answers. No artificial delay.
 async function playScenario(name) {
   const v = await post("/api/wt/prepare/" + name);
   if (v.error) return false;
-  S.wt = v; S.wi = 0; render();
-  while (S.wi < S.wt.steps.length - 1) {
-    if (!$("auto").checked) { await waitManual(); } else { await sleep(+$("speed").value); }
-    if (!(await stepForward())) return false;
-  }
-  await getState(); render();
-  return true;
-}
-let manualResolve = null;
-function waitManual() { return new Promise(r => { manualResolve = r; }); }
-async function stepForward() {
-  if (S.wi + 1 === S.wt.send_at && !S.wt.sent) {
-    const v = await post("/api/wt/send");
-    if (v.error) return false;
-    S.wt = v;
-  }
-  S.wi++; render();
+  S.wt = v; S.wi = Math.max(0, v.send_at - 1); render();
+  const r = await post("/api/wt/send");
+  if (r.error) return false;
+  S.wt = r; S.wi = r.steps.length - 1; render();
   return true;
 }
 async function doIssue() {
@@ -330,19 +320,16 @@ async function doVerify() {
   await run(async () => {
     const r = await post("/api/station/verify/start");
     if (r.error) return;
-    for (const c of CHECKS) {
-      if (!(await playScenario(c))) return;
-      await sleep(900);
-    }
+    const t0 = performance.now();
+    S.verifyMs = null;
+    for (const c of CHECKS) if (!(await playScenario(c))) return;
+    S.verifyMs = performance.now() - t0;
     await post("/api/station/verify/finish");
   });
 }
 
 // ---------------------------------------------------------------- wiring
 document.querySelectorAll("nav button").forEach(b => b.onclick = () => { S.view = b.dataset.view; render(); });
-$("next").onclick = () => { if (manualResolve) { const r = manualResolve; manualResolve = null; r(); } else if (S.wt && !S.busy && S.wi < S.wt.steps.length - 1) { S.wi++; render(); } };
-$("back").onclick = () => { if (S.wt && S.wi > 0 && !manualResolve) { S.wi--; render(); } };
-$("auto").onchange = () => { if ($("auto").checked && manualResolve) { const r = manualResolve; manualResolve = null; r(); } };
 getState().then(render);
-setInterval(async () => { if (!S.busy) { await getState(); render(); } }, 2000);
+setInterval(async () => { if (!S.busy) { await getState(); render(); } }, 1000);
 setInterval(() => { $("oled-age").textContent = S.screen && S.screen.state !== "NONE" ? ago(S.screen.t) : ""; $("facts-age").textContent = S.st && S.st.sim_t ? "chip values read " + ago(S.st.sim_t) : ""; }, 1000);
