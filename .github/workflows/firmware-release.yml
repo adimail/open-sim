@@ -1,0 +1,167 @@
+# Builds the chip firmware (apps.uf2) and publishes it as a GitHub Release.
+#
+# Runs ONLY when:
+#   - a version tag is pushed (git tag v1.0 && git push origin v1.0) -> build + Release
+#   - someone presses "Run workflow" in the Actions tab                -> build only,
+#     apps.uf2 is downloadable from the run page (for testing before tagging)
+# Ordinary pushes and pull requests do NOT trigger it.
+
+name: Firmware release
+
+on:
+  push:
+    tags:
+      - "v*"
+  workflow_dispatch:
+
+concurrency:
+  group: firmware-${{ github.ref }}
+  cancel-in-progress: false
+
+env:
+  # Must match a release of github.com/betrusted-io/rust (the Xous add-on is
+  # built for one exact rustc version). Bump both together.
+  RUST_VERSION: "1.100.1"
+  XOUS_TOOLS_VERSION: "0.1.2"
+  KERNEL_REV: "19bdc46729c7c8ebe8842d3573f9146632ad0a5a"
+  CARGO_TERM_COLOR: always
+
+jobs:
+  build:
+    name: Build apps.uf2
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - name: Check out
+        uses: actions/checkout@v4
+
+      - name: Install Rust ${{ env.RUST_VERSION }}
+        run: |
+          rustup toolchain install "$RUST_VERSION" --profile minimal --target riscv32imac-unknown-none-elf
+          rustup default "$RUST_VERSION"
+          rustc --version
+
+      - name: Install Xous target (riscv32imac-unknown-xous-elf)
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          asset="riscv32imac-unknown-xous_${RUST_VERSION}.zip"
+          tag=$(gh api "repos/betrusted-io/rust/releases?per_page=50" \
+            --jq "[.[] | select(any(.assets[]; .name == \"$asset\"))][0].tag_name")
+          if [ -z "$tag" ] || [ "$tag" = "null" ]; then
+            echo "::error::No betrusted-io/rust release has $asset. Change RUST_VERSION."
+            exit 1
+          fi
+          echo "Using betrusted-io/rust release $tag"
+          work="$RUNNER_TEMP/xous-target"
+          mkdir -p "$work"
+          gh release download "$tag" -R betrusted-io/rust --pattern "$asset" --dir "$work"
+          unzip -q "$work/$asset" -d "$work/unpacked"
+          src=$(find "$work/unpacked" -type d -name riscv32imac-unknown-xous-elf | head -n 1)
+          test -n "$src" || { echo "::error::Target folder not found in $asset"; exit 1; }
+          dest="$(rustc --print sysroot)/lib/rustlib/"
+          cp -R "$src" "$dest"
+          ls "$dest"
+
+      - name: Cache cargo downloads and tools
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/bin/xous-app-uf2
+            ~/.cargo/registry/index
+            ~/.cargo/registry/cache
+            ~/.cargo/git/db
+          key: cargo-${{ env.RUST_VERSION }}-${{ hashFiles('Cargo.lock', 'host-tests/Cargo.lock') }}
+          restore-keys: cargo-${{ env.RUST_VERSION }}-
+
+      - name: Install xous-tools ${{ env.XOUS_TOOLS_VERSION }}
+        run: |
+          if ! command -v xous-app-uf2 >/dev/null; then
+            cargo install xous-tools --version "$XOUS_TOOLS_VERSION" --locked
+          fi
+          xous-app-uf2 --version
+
+      - name: Host tests (must pass before building firmware)
+        working-directory: host-tests
+        run: cargo test --locked
+
+      - name: Build firmware
+        run: |
+          cargo build --locked --release \
+            --target riscv32imac-unknown-xous-elf \
+            -p baochip --features board-dabao --features bao1x --features utralib/bao1x
+
+      - name: Package apps.uf2
+        run: |
+          xous-app-uf2 --elf target/riscv32imac-unknown-xous-elf/release/baochip
+          test -f apps.uf2 || { echo "::error::apps.uf2 was not created"; exit 1; }
+          sha256sum apps.uf2 > apps.uf2.sha256
+          cat apps.uf2.sha256
+          ls -l apps.uf2
+
+      - name: Upload build artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: apps-uf2-${{ github.ref_name }}
+          path: |
+            apps.uf2
+            apps.uf2.sha256
+          if-no-files-found: error
+
+  release:
+    name: Publish GitHub Release
+    needs: build
+    if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - name: Download firmware
+        uses: actions/download-artifact@v4
+        with:
+          name: apps-uf2-${{ github.ref_name }}
+
+      - name: Write release notes
+        run: |
+          sum=$(cut -d' ' -f1 apps.uf2.sha256)
+          cat > notes.md <<EOF
+          ## Open SIM firmware for the Dabao (Baochip-1x)
+
+          Built by GitHub Actions from commit \`${GITHUB_SHA}\`
+          ([build log](${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID})).
+
+          | File | What |
+          |---|---|
+          | \`apps.uf2\` | The Open SIM app. The only file you copy to the board. |
+          | \`apps.uf2.sha256\` | Checksum. Run \`sha256sum -c apps.uf2.sha256\` to check your download. |
+
+          **SHA-256:** \`${sum}\`
+
+          ### Requirements
+          - Xous kernel rev \`${KERNEL_REV:0:8}\` on the board. If yours differs, first flash
+            \`loader.uf2\` + \`xous.uf2\` from https://ci.betrusted.io/latest-ci/baochip/dabao/
+          - Built with Rust ${RUST_VERSION} and xous-tools ${XOUS_TOOLS_VERSION}.
+
+          ### Flash
+          1. Put the board in bootloader mode (press RESET). The \`BAOCHIP\` drive appears.
+          2. Copy **only** \`apps.uf2\` to the drive. Do not unplug while it copies.
+          3. In the bootloader console type \`boot\` (or press PROG once).
+
+          ### Check
+          In the run-mode console, \`sim info\` should print
+          \`IMSI 001010000000001 KI_FP 7d2ed9 ... KEY test\`.
+
+          This build carries the **demo test key** only. Never build a real key into firmware.
+          EOF
+          cat notes.md
+
+      - name: Create release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "$GITHUB_REF_NAME" apps.uf2 apps.uf2.sha256 \
+            --repo "$GITHUB_REPOSITORY" \
+            --verify-tag \
+            --title "Open SIM firmware $GITHUB_REF_NAME" \
+            --notes-file notes.md
