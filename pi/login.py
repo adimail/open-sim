@@ -87,6 +87,9 @@ class Demo:
         if self.last is None:
             first = self.login()
             log += ["(first a genuine login, so there is something to record)"] + first["log"]
+            if not first["ok"]:
+                log.append("The genuine login failed, so there is no challenge to replay")
+                return dict(ok=False, title="Replay attack", verdict="NOTHING TO REPLAY", log=log)
         log.append("Attacker: replays the recorded challenge")
         data, sw = self._auth(log, self.last, label="Attacker → SIM")
         blocked = sw == SW_OK and data[:2] == b"\xdc\x0e"

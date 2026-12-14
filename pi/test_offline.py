@@ -88,10 +88,6 @@ class TestGlassBox(unittest.TestCase):
         self.assertEqual(self.states(self.auth(sw="9862")), ["info", "info", "fail", "skip", "fail"])
 
 
-if __name__ == "__main__":
-    unittest.main()
-
-
 class TestKeyLifecycle(unittest.TestCase):
     """Mirrors usim::tests::provision_lifecycle and keys.rs on the chip."""
 
@@ -540,3 +536,7 @@ class TestVaultProcess(unittest.TestCase):
         # older firmware: no process fields, nothing invented
         d = parse_info("IMSI 001010000000001 KI_FP 7d2ed9 SQN 000000000000 KEY test")
         self.assertEqual((d["vault"], d["shell"], d["saved"]), (None, None, False))
+
+
+if __name__ == "__main__":  # last, so every test class above is defined before it runs
+    unittest.main()
