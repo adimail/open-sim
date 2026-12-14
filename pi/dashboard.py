@@ -58,6 +58,8 @@ class Board:
         self.sim_t = None  # when self.sim was last read from the chip
         self.lock = threading.Lock()
         self.net = Network()  # keeps its SQN across reconnects
+        self.was_present = True  # set False by an unplug; the next plug-in connects by itself
+        self.connecting = False
         self.link = None
         self.demo = None
         self.error = None
@@ -77,6 +79,8 @@ class Board:
             self.net = Network()  # the chip rebooted and forgot its own key: follow it
         self.demo = Demo(self.link, self.net)
         self.wt = Walkthrough(self.demo)
+        self.station.detect(self.demo)  # automatic: whoever is plugged in is read straight away
+        self.net = self.demo.net
         self.sim_t = round(time.time() * 1000)
         self._readback()
 
@@ -120,7 +124,16 @@ class Board:
                 self._open()
             except Exception:
                 self._close()
-                self.error = "The Dabao is not answering. Press RESET on the board, wait 5 s, then click Connect."
+                self.error = "The Dabao is not answering. Press RESET on the board, wait 5 s, then click Reconnect."
+
+    def _auto_connect(self):
+        """After a plug-in: let the board settle 5 s (rushed `boot` can wedge the bootloader),
+        then the normal connect, once: it sends `boot` once if needed and reads the SIM."""
+        try:
+            time.sleep(5)
+            self.connect()
+        finally:
+            self.connecting = False
 
     # ---- scenarios ----
     def run(self, name: str) -> dict:
@@ -221,11 +234,20 @@ class Board:
         if self.demo and not present and self.lock.acquire(blocking=False):
             try:  # unplugged: say so, don't keep a reassuring "connected"
                 self._close()
-                self.error = "SIM not present: the Dabao was unplugged. Plug it back in, then Reconnect."
+                self.error = "SIM not present: the Dabao was unplugged. Plug it back in."
                 self.screen = None
+                self.station.sim = self.station.verify = None  # never show the old SIM as if present
             finally:
                 self.lock.release()
-        return dict(connected=self.demo is not None, port=self.port, error=self.error, simulated=self.fake,
+        if not self.fake:
+            if not present:
+                self.was_present = False
+            elif not self.was_present and not self.connecting:
+                self.was_present = True  # plugged back in: connect once, by itself
+                self.connecting = True
+                threading.Thread(target=self._auto_connect, daemon=True).start()
+        return dict(connected=self.demo is not None, connecting=self.connecting, port=self.port,
+                    error=None if self.connecting else self.error, simulated=self.fake,
                     port_present=present, screen=self.screen, sim_t=self.sim_t,
                     station=self.station.view(self.demo),
                     wire=self.wire(),

@@ -3,7 +3,7 @@ const $ = id => document.getElementById(id);
 const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
 const CHECKS = ["login", "fake", "replay", "wrongkey"];
 const STATIONS = [
-  { key: "detect", n: "01", t: "Detect", s: "read the SIM" },
+  { key: "detect", n: "01", t: "Detect", s: "automatic" },
   { key: "issue", n: "02", t: "Issue key", s: "born in the chip" },
   { key: "register", n: "03", t: "Register", s: "subscriber number" },
   { key: "verify", n: "04", t: "Verify", s: "acceptance test" },
@@ -114,10 +114,16 @@ function renderPanel() {
   const err = $("err"); err.hidden = !S.error; err.textContent = S.error || "";
   let h = "";
   if (!connected()) {
-    h = `<h1>Station offline</h1><p class="lede">${S.st && !S.st.port_present ? "No SIM is plugged in. Plug the Dabao into the station's USB port, wait a few seconds, then reconnect." : "The SIM is plugged in but not answering. Press RESET on the Dabao, wait 5 s, then reconnect."}</p>
+    if (S.st && S.st.connecting) {
+      h = `<h1>SIM plugged in</h1><p class="lede">Starting it and reading who it is. This takes about 10 seconds.</p>`;
+    } else {
+      h = `<h1>Station offline</h1><p class="lede">${S.st && !S.st.port_present ? "No SIM is plugged in. Plug the Dabao into the station's USB port: the station reads it by itself." : "The SIM is plugged in but not answering. Press RESET on the Dabao, wait 5 s, then reconnect."}</p>
       <div class="row"><button class="btn" id="reconnect">Reconnect</button></div>`;
+    }
   } else if (sel === 0) {
-    h = `<h1>Detect the SIM</h1><p class="lede">The station asks the SIM who it is. The SIM answers with its subscriber number, its key fingerprint and its replay counter, and says <span class="mono">SIM READY</span> on its own screen.</p>
+    h = sim ? `<h1>SIM detected</h1><p class="lede">The station read this SIM by itself when it was plugged in: subscriber number <span class="mono">${esc(imsiFmt(sim.imsi))}</span>, key <span class="mono">${esc(sim.fp)}</span> (${sim.key === "chip" ? "made in the chip" : "public test key"}). The SIM says <span class="mono">SIM READY</span> on its own screen.</p>
+      <div class="row"><button class="btn ghost" id="a-detect" ${on ? "" : "disabled"}>Read again</button></div>`
+      : `<h1>Detect the SIM</h1><p class="lede">The station reads the SIM by itself when it is plugged in. If that didn't happen, read it now.</p>
       <div class="row"><button class="btn" id="a-detect" ${on ? "" : "disabled"}>Detect SIM</button></div>`;
   } else if (sel === 1) {
     h = `<h1>Issue a key, born in the chip</h1><p class="lede">The chip's hardware random generator makes a fresh 128-bit key. It stays in the chip. Only its fingerprint and a copy sealed with the operator's transport key come back to the station.</p>

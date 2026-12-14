@@ -368,3 +368,31 @@ class TestPowerOff(unittest.TestCase):
         link.test_key()  # retire wipes the saved copy
         link.sim.power_cycle()
         self.assertIn("KEY test SAVED no", link.info())
+
+
+class TestAutoDetect(unittest.TestCase):
+    def test_connect_reads_the_sim_by_itself(self):
+        import dashboard
+        b = dashboard.Board("simulated", fake=True)
+        b.connect()
+        st = b.state()["station"]
+        self.assertIsNotNone(st["sim"])
+        self.assertEqual(st["sim"]["imsi"], "001010000000001")
+        self.assertGreaterEqual(st["stage"], 1)  # Detect is already done
+        self.assertEqual(b.screen["text"], "SIM READY KEY 7d2ed9")
+
+    def test_unplug_forgets_and_replug_connects_once(self):
+        import os, tempfile, time, dashboard
+        with tempfile.TemporaryDirectory() as d:
+            port = os.path.join(d, "usbmodem")
+            b = dashboard.Board(port, fake=True)
+            b.connect()
+            b.fake, b.port = False, port  # from here on, presence is the port file
+            calls = []
+            b._auto_connect = lambda: (calls.append(1), setattr(b, "connecting", False))
+            st = b.state()  # no port file: unplugged
+            self.assertFalse(st["connected"])
+            self.assertIsNone(st["station"]["sim"])
+            open(port, "w").close()  # plugged back in
+            b.state(); b.state(); time.sleep(0.05); b.state()
+            self.assertEqual(len(calls), 1)  # one connect per plug-in, never a retry loop
