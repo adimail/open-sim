@@ -3,687 +3,684 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Open SIM</title>
+<title>Open SIM · Bench 001</title>
 <style>
+  /* ============ BENCH / 001: an engineer's workbench meets an open lab ============ */
+  @font-face { font-family: "Plex Sans"; src: url(/fonts/ibm-plex-sans-latin-400-normal.woff2) format("woff2"); font-weight: 400; }
+  @font-face { font-family: "Plex Sans"; src: url(/fonts/ibm-plex-sans-latin-500-normal.woff2) format("woff2"); font-weight: 500; }
+  @font-face { font-family: "Plex Sans"; src: url(/fonts/ibm-plex-sans-latin-600-normal.woff2) format("woff2"); font-weight: 600; }
+  @font-face { font-family: "Plex Mono"; src: url(/fonts/ibm-plex-mono-latin-400-normal.woff2) format("woff2"); font-weight: 400; }
+  @font-face { font-family: "Plex Mono"; src: url(/fonts/ibm-plex-mono-latin-500-normal.woff2) format("woff2"); font-weight: 500; }
+
   :root {
-    --bg: #0d1117; --panel: #151b23; --line: #262f3b; --text: #e6edf3; --dim: #8b97a6;
-    --ok: #3fb950; --ok-bg: rgba(63,185,80,.10);
-    --warn: #e3a341; --warn-bg: rgba(227,163,65,.10);
-    --fail: #f85149; --fail-bg: rgba(248,81,73,.10);
-    --accent: #58a6ff;
-    --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    --paper: #F2F0E8; --sheet: #F8F7F2; --machined: #D9D7CD; --rule: #E4E2D9;
+    --carbon: #20231F; --ink2: #5B5E57; --ink3: #8A8C84;
+    --green: #718568; --green-ink: #4C5F43; --green-bg: #E3E8DC;
+    --amber: #D5A04B; --amber-ink: #8A5F16; --amber-bg: #F3E6CC;
+    --red: #B65D49; --red-ink: #93412F; --red-bg: #F1DCD5;
+    --sans: "Plex Sans", "IBM Plex Sans", system-ui, -apple-system, sans-serif;
+    --mono: "Plex Mono", "IBM Plex Mono", ui-monospace, Menlo, monospace;
   }
   * { box-sizing: border-box; }
-  body { margin: 0; background: var(--bg); color: var(--text);
-         font: 14px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
-  header { display: flex; align-items: center; gap: 16px; padding: 14px 28px;
-           border-bottom: 1px solid var(--line); }
-  header h1 { font-size: 16px; font-weight: 600; margin: 0; letter-spacing: .2px; }
-  header h1 span { color: var(--dim); font-weight: 400; }
-  .pill { display: inline-flex; align-items: center; gap: 7px; padding: 2px 10px; border: 1px solid var(--line);
-          border-radius: 99px; color: var(--dim); font-size: 12px; }
-  .dot { width: 7px; height: 7px; border-radius: 50%; background: var(--fail); }
-  .dot.on { background: var(--ok); }
-  .stats { margin-left: auto; display: flex; gap: 22px; color: var(--dim); font-size: 12px; }
-  .stats b { color: var(--text); font-size: 15px; margin-right: 5px; font-variant-numeric: tabular-nums; }
-
-  main { display: grid; grid-template-columns: 260px minmax(0, 1fr); gap: 28px; padding: 24px 28px;
-         max-width: 1280px; margin: 0 auto; }
-  @media (max-width: 860px) { main { grid-template-columns: 1fr; } }
-
-  .label { font-size: 11px; font-weight: 600; letter-spacing: .8px; text-transform: uppercase;
-           color: var(--dim); margin: 22px 0 8px; }
-  .label:first-child { margin-top: 0; }
-  button { width: 100%; display: flex; justify-content: space-between; align-items: center;
-           background: var(--panel); color: var(--text); border: 1px solid var(--line); border-radius: 8px;
-           padding: 9px 12px; margin-bottom: 6px; font: inherit; cursor: pointer; text-align: left; }
-  button small { color: var(--dim); font-size: 12px; }
-  button:hover:not(:disabled) { border-color: #3a4656; }
-  button:disabled { opacity: .45; cursor: default; }
-  button.primary { background: #1f6feb; border-color: #1f6feb; font-weight: 600; justify-content: center; padding: 11px; }
-  button.primary:hover:not(:disabled) { background: #388bfd; }
-
-  dl { margin: 0; display: grid; grid-template-columns: auto 1fr; gap: 6px 14px; font-size: 13px; }
-  dt { color: var(--dim); }
-  dd { margin: 0; font-family: var(--mono); font-size: 12.5px; text-align: right; }
-
-  .verdict { border: 1px solid var(--line); border-radius: 12px; padding: 22px 24px; background: var(--panel);
-             display: flex; gap: 18px; align-items: center; }
-  .verdict .icon { width: 52px; height: 52px; border-radius: 50%; display: grid; place-items: center;
-                   font-size: 12px; font-weight: 700; flex: none; border: 1px solid var(--line); color: var(--dim); }
-  .verdict h2 { margin: 0 0 2px; font-size: 22px; font-weight: 650; letter-spacing: .3px; }
-  .verdict p { margin: 0; color: var(--dim); }
-  .verdict.ok { background: var(--ok-bg); border-color: rgba(63,185,80,.45); }
-  .verdict.ok .icon, .verdict.ok h2 { color: var(--ok); border-color: var(--ok); }
-  .verdict.blocked { background: var(--warn-bg); border-color: rgba(227,163,65,.45); }
-  .verdict.blocked .icon, .verdict.blocked h2 { color: var(--warn); border-color: var(--warn); }
-  .verdict.fail { background: var(--fail-bg); border-color: rgba(248,81,73,.45); }
-  .verdict.fail .icon, .verdict.fail h2 { color: var(--fail); border-color: var(--fail); }
-
-  .steps { display: grid; gap: 8px; }
-  .step { display: grid; grid-template-columns: 28px 1fr auto; gap: 4px 12px; align-items: start;
-          border: 1px solid var(--line); border-radius: 10px; padding: 12px 14px; background: var(--panel); }
-  .step .n { width: 22px; height: 22px; border-radius: 50%; display: grid; place-items: center; font-size: 12px;
-             font-weight: 600; background: var(--line); color: var(--dim); margin-top: 1px; }
-  .step .t { font-weight: 600; }
-  .step .w { color: var(--dim); font-size: 12.5px; }
-  .step .b { font-size: 12px; font-weight: 600; color: var(--dim); white-space: nowrap; }
-  .step .v { grid-column: 2 / 4; display: grid; grid-template-columns: 110px 1fr; gap: 2px 12px; margin-top: 6px; }
-  .step .v span:nth-child(odd) { color: var(--dim); font-size: 12px; }
-  .step .v span:nth-child(even) { font-family: var(--mono); font-size: 12px; overflow-wrap: anywhere; }
-  .step.idle, .step.skip { opacity: .45; }
-  .step.info .n { background: var(--accent); color: var(--bg); }
-  .step.pass { border-color: rgba(63,185,80,.4); } .step.pass .n { background: var(--ok); color: var(--bg); }
-  .step.pass .b { color: var(--ok); }
-  .step.fail { border-color: rgba(248,81,73,.45); } .step.fail .n { background: var(--fail); color: var(--bg); }
-  .step.fail .b { color: var(--fail); }
-
-  .log { border: 1px solid var(--line); border-radius: 10px; background: var(--panel); padding: 12px 14px;
-         font-family: var(--mono); font-size: 12px; max-height: 260px; overflow: auto; }
-  .log div { padding: 2px 0; color: var(--dim); white-space: pre-wrap; }
-  .log div.h { color: var(--text); margin-top: 8px; }
-  .log div.h:first-child { margin-top: 0; }
-  .log .r { color: var(--ok); } .log .x { color: var(--warn); } .log .e { color: var(--fail); }
-
-  .error { border: 1px solid rgba(248,81,73,.45); background: var(--fail-bg); color: var(--text);
-           border-radius: 10px; padding: 10px 14px; margin-bottom: 16px; display: none; }
-  .muted { color: var(--dim); font-size: 12px; }
-
-  /* ---------- header: view switch, simulated banner ---------- */
-  .seg { display: inline-flex; border: 1px solid var(--line); border-radius: 8px; overflow: hidden; }
-  .seg button { width: auto; margin: 0; border: 0; border-radius: 0; padding: 6px 14px; background: transparent;
-                color: var(--dim); font-size: 13px; }
-  .seg button.on { background: var(--panel); color: var(--text); }
-  .simbanner { display: none; background: var(--warn-bg); border-bottom: 1px solid rgba(227,163,65,.45);
-               color: var(--warn); text-align: center; padding: 6px; font-size: 14px; font-weight: 600; }
+  html, body { height: 100%; }
+  body { margin: 0; background: var(--paper); color: var(--carbon); font: 15px/1.5 var(--sans);
+         font-variant-numeric: tabular-nums; -webkit-font-smoothing: antialiased; }
+  button { font: inherit; color: inherit; }
   [hidden] { display: none !important; }
+  .mono { font-family: var(--mono); }
+  .cap { font-family: var(--mono); font-size: 11px; letter-spacing: .12em; text-transform: uppercase; color: var(--ink2); }
+  kbd { font-family: var(--mono); font-size: 11px; border: 1px solid var(--machined); border-bottom-width: 2px;
+        border-radius: 4px; padding: 0 5px; color: var(--ink2); background: var(--sheet); }
 
-  /* ---------- walkthrough: big, slow, readable on a projector ---------- */
-  #wt { max-width: 1440px; margin: 0 auto; padding: 22px 32px 120px; font-size: 18px; }
-  .scen { display: flex; flex-wrap: wrap; gap: 10px; margin-bottom: 22px; }
-  .scen button { width: auto; margin: 0; font-size: 16px; padding: 10px 18px; }
-  .scen button.on { border-color: var(--accent); color: var(--accent); }
-  .scen .sep { width: 1px; background: var(--line); margin: 0 6px; }
+  /* ---------- header ---------- */
+  header { height: 58px; display: flex; align-items: center; gap: 26px; padding: 0 24px;
+           border-bottom: 1px solid var(--carbon); background: var(--paper); }
+  .brand { display: flex; align-items: baseline; gap: 12px; white-space: nowrap; }
+  .brand b { font-family: var(--mono); font-weight: 500; letter-spacing: .14em; font-size: 14px; }
+  .brand span { color: var(--ink2); font-size: 13px; }
+  nav { display: flex; gap: 4px; height: 100%; }
+  nav button { background: none; border: 0; border-bottom: 2px solid transparent; padding: 0 12px; cursor: pointer;
+               color: var(--ink2); font-size: 14px; }
+  nav button.on { color: var(--carbon); border-bottom-color: var(--carbon); }
+  .hdr-right { margin-left: auto; display: flex; align-items: center; gap: 18px; font-family: var(--mono);
+               font-size: 12px; color: var(--ink2); white-space: nowrap; }
+  .led { width: 8px; height: 8px; border-radius: 50%; display: inline-block; margin-right: 7px; background: var(--red);
+         box-shadow: 0 0 0 2px var(--red-bg); vertical-align: 1px; }
+  .led.on { background: var(--green); box-shadow: 0 0 0 2px var(--green-bg); }
+  .simstamp { color: var(--amber-ink); background: var(--amber-bg); border: 1px solid var(--amber); padding: 1px 8px;
+              border-radius: 3px; letter-spacing: .08em; }
 
-  .stage { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0 28px; }
-  .pnl { border: 1px solid var(--line); border-radius: 14px; background: var(--panel); padding: 20px 22px;
-         transition: border-color .4s, box-shadow .4s; min-height: 210px; }
-  .pnl.active { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); }
-  .pnl.attacker { border-color: rgba(227,163,65,.7); }
-  .pnl.attacker.active { border-color: var(--warn); box-shadow: 0 0 0 1px var(--warn); }
-  .pnl .hd { display: flex; gap: 14px; align-items: center; margin-bottom: 14px; }
-  .pnl svg { width: 38px; height: 38px; flex: none; stroke: var(--dim); fill: none; stroke-width: 1.6;
-             stroke-linecap: round; stroke-linejoin: round; }
-  .pnl.active svg { stroke: var(--accent); }
-  .pnl.attacker svg { stroke: var(--warn); }
-  .pnl .ti { font-size: 21px; font-weight: 650; letter-spacing: .3px; text-transform: uppercase; }
-  .pnl.attacker .ti { color: var(--warn); }
-  .pnl .sb { color: var(--dim); font-size: 16px; line-height: 1.35; }
-  .pnl dl { grid-template-columns: auto 1fr; gap: 8px 14px; font-size: 16px; }
-  .pnl dd { font-size: 17px; }
-  .pnl .note { color: var(--dim); font-size: 16px; margin-top: 10px; }
-  .status-ok { color: var(--ok); } .status-bad { color: var(--warn); }
+  /* ---------- three columns ---------- */
+  .bench { display: grid; grid-template-columns: 330px minmax(0, 1fr) 420px; height: calc(100vh - 58px); }
+  .col { overflow: auto; padding: 22px 24px 40px; }
+  .col + .col { border-left: 1px solid var(--machined); }
+  .sec { display: flex; align-items: center; gap: 10px; margin: 0 0 14px; }
+  .sec::after { content: ""; flex: 1; border-top: 1px solid var(--machined); }
+  .sec + * { margin-top: 0; }
+  .gap { height: 26px; }
 
-  .lane { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0 28px; height: 70px;
-          align-items: center; }
-  .arr { position: relative; height: 2px; background: var(--accent); transform: scaleX(0);
-         transition: transform 1.2s ease-in-out; margin: 0 12%; }
-  .arr.go { transform: scaleX(1); }
-  .arr.r { transform-origin: left; } .arr.l { transform-origin: right; }
-  .arr::after { content: ""; position: absolute; top: -6px; border: 7px solid transparent; }
-  .arr.r::after { right: -12px; border-left: 12px solid var(--accent); }
-  .arr.l::after { left: -12px; border-right: 12px solid var(--accent); }
-  .arr span { position: absolute; left: 0; right: 0; top: -30px; text-align: center; font-family: var(--mono);
-              font-size: 16px; color: var(--accent); white-space: nowrap; }
-  .arr.warn { background: var(--warn); } .arr.warn span { color: var(--warn); }
-  .arr.r.warn::after { border-left-color: var(--warn); } .arr.l.warn::after { border-right-color: var(--warn); }
+  /* ---------- device under test ---------- */
+  .dut svg { width: 100%; height: auto; display: block; }
+  .dut .stroke { stroke: var(--carbon); fill: none; stroke-width: 1.2; }
+  .dut .fillp { fill: var(--sheet); stroke: var(--carbon); stroke-width: 1.2; }
+  .dut .lbl { font-family: var(--mono); font-size: 8.5px; fill: var(--ink2); letter-spacing: .04em; }
+  .dut .lblb { font-family: var(--mono); font-size: 9px; fill: var(--carbon); font-weight: 500; letter-spacing: .08em; }
+  .dut.absent { opacity: .35; }
 
-  .stepper { display: flex; gap: 8px; margin: 4px 0 14px; flex-wrap: wrap; }
-  .stepper div { font-size: 16px; color: var(--dim); padding: 4px 12px; border-radius: 99px;
-                 border: 1px solid var(--line); }
-  .stepper div.cur { color: var(--text); border-color: var(--accent); }
-  .stepper div.pass { color: var(--ok); } .stepper div.block { color: var(--warn); }
-  .stepper div.fail { color: var(--fail); } .stepper div.skip, .stepper div.pending { opacity: .5; }
+  .oled { margin-top: 14px; background: #0B0D0F; border-radius: 6px; padding: 10px; border: 1px solid var(--carbon);
+          position: relative; }
+  .oled .px { aspect-ratio: 2 / 1; display: grid; align-content: center; gap: 2px; font-family: var(--mono);
+              font-weight: 500; color: #D6ECFF; font-size: 19px; line-height: 1.12; letter-spacing: .06em;
+              text-shadow: 0 0 6px rgba(150, 200, 255, .35); white-space: pre; text-transform: uppercase; }
+  .oled .px.small { font-size: 11px; }
+  .oled .px.blank { color: #3A4148; text-shadow: none; font-size: 12px; text-transform: none; text-align: center; }
+  .oled-cap { margin-top: 8px; font-family: var(--mono); font-size: 11px; color: var(--ink2); display: flex;
+              justify-content: space-between; gap: 8px; }
+  .oled.flash { animation: flash .9s ease-out; }
+  @keyframes flash { from { box-shadow: 0 0 0 4px rgba(113, 133, 104, .55); } to { box-shadow: 0 0 0 0 rgba(113, 133, 104, 0); } }
 
-  .card { border: 1px solid var(--line); border-radius: 14px; background: var(--panel); padding: 26px 30px;
-          min-height: 230px; }
-  .card .kick { font-size: 16px; color: var(--dim); letter-spacing: .4px; display: flex; gap: 14px; }
-  .card .src { border: 1px solid var(--line); border-radius: 6px; padding: 0 8px; }
-  .card h2 { font-size: 31px; font-weight: 650; margin: 6px 0 8px; }
-  .card p { font-size: 21px; margin: 0 0 20px; color: #c9d4df; }
-  .card .vals { display: grid; grid-template-columns: max-content 1fr; gap: 10px 26px; align-items: baseline; }
-  .card .vals span:nth-child(odd) { color: var(--dim); font-size: 17px; }
-  .card .vals span:nth-child(even) { font-family: var(--mono); font-size: 20px; overflow-wrap: anywhere; cursor: help; }
-  .card.pass { border-color: rgba(63,185,80,.5); } .card.pass h2 { color: var(--ok); }
-  .card.block { border-color: rgba(227,163,65,.55); } .card.block h2 { color: var(--warn); }
-  .card.fail { border-color: rgba(248,81,73,.55); } .card.fail h2 { color: var(--fail); }
-  .card.skip { opacity: .6; }
-  .idle h2 { color: var(--dim); }
+  dl.facts { margin: 0; display: grid; grid-template-columns: auto 1fr; border-top: 1px solid var(--rule); }
+  dl.facts dt, dl.facts dd { margin: 0; padding: 7px 0; border-bottom: 1px solid var(--rule); }
+  dl.facts dt { color: var(--ink2); font-size: 13px; }
+  dl.facts dd { text-align: right; font-family: var(--mono); font-size: 13px; overflow-wrap: anywhere; }
+  .src { font-family: var(--mono); font-size: 9.5px; letter-spacing: .08em; text-transform: uppercase; color: var(--ink3);
+         border: 1px solid var(--machined); border-radius: 3px; padding: 0 4px; margin-left: 6px; vertical-align: 1px; }
+  .age { font-family: var(--mono); font-size: 11px; color: var(--ink3); margin-top: 8px; }
 
-  .result { margin-top: 16px; border-radius: 14px; padding: 18px 26px; font-size: 25px; font-weight: 650;
-            border: 1px solid var(--line); }
-  .result small { display: block; font-size: 18px; font-weight: 400; color: var(--dim); margin-top: 2px; }
-  .result.ok { background: var(--ok-bg); border-color: rgba(63,185,80,.5); color: var(--ok); }
-  .result.blocked { background: var(--warn-bg); border-color: rgba(227,163,65,.55); color: var(--warn); }
-  .result.fail { background: var(--fail-bg); border-color: rgba(248,81,73,.55); color: var(--fail); }
+  /* ---------- procedure rail ---------- */
+  .rail { display: grid; grid-template-columns: repeat(4, 1fr); border: 1px solid var(--carbon); margin-bottom: 22px; }
+  .rail button { all: unset; cursor: pointer; padding: 10px 14px 11px; border-right: 1px solid var(--machined);
+                 position: relative; }
+  .rail button:last-child { border-right: 0; }
+  .rail .n { font-family: var(--mono); font-size: 11px; letter-spacing: .12em; color: var(--ink3); }
+  .rail .t { font-weight: 500; font-size: 15px; display: block; }
+  .rail .s { font-family: var(--mono); font-size: 11px; color: var(--ink3); }
+  .rail button.done .s { color: var(--green-ink); }
+  .rail button.cur { background: var(--sheet); }
+  .rail button.cur::after { content: ""; position: absolute; left: 0; right: 0; bottom: -1px; height: 3px; background: var(--carbon); }
+  .rail button.sel { outline: 1px dashed var(--ink2); outline-offset: -5px; }
+  .rail button.locked { color: var(--ink3); cursor: default; }
 
-  .bar { position: fixed; left: 0; right: 0; bottom: 0; background: #0a0e13; border-top: 1px solid var(--line);
-         display: flex; gap: 12px; align-items: center; padding: 12px 32px; }
-  .bar button { width: auto; margin: 0; font-size: 17px; padding: 9px 20px; }
-  .bar select { background: var(--panel); color: var(--text); border: 1px solid var(--line); border-radius: 8px;
-                font: inherit; font-size: 16px; padding: 8px 10px; }
-  .bar label { color: var(--dim); font-size: 16px; display: flex; gap: 8px; align-items: center; }
-  .wire { margin-left: auto; font-family: var(--mono); font-size: 16px; min-width: 0; max-width: 58%;
-          text-align: right; }
-  .wire div { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: var(--dim); }
-  .wire div.in { color: var(--text); }
-  .wire b { color: var(--accent); font-weight: 400; }
+  .proc h1 { font-weight: 600; font-size: 30px; line-height: 1.15; margin: 0 0 8px; letter-spacing: -.01em; }
+  .proc p.lede { font-size: 17px; color: #3C3F39; max-width: 62ch; margin: 0 0 18px; }
+  .row { display: flex; gap: 12px; align-items: center; flex-wrap: wrap; }
+  .btn { display: inline-flex; align-items: center; gap: 10px; border: 1px solid var(--carbon); border-radius: 3px;
+         padding: 9px 16px; background: var(--carbon); color: var(--paper); cursor: pointer; font-weight: 500; }
+  .btn kbd { background: transparent; color: var(--machined); border-color: #4A4D47; }
+  .btn.ghost { background: transparent; color: var(--carbon); }
+  .btn.ghost kbd { color: var(--ink2); border-color: var(--machined); }
+  .btn:disabled { opacity: .35; cursor: default; }
+  input.field { border: 1px solid var(--carbon); border-radius: 3px; background: var(--sheet); padding: 9px 12px;
+                font: inherit; width: 300px; color: var(--carbon); }
+  input.field:focus, .btn:focus-visible, nav button:focus-visible, .rail button:focus-visible {
+    outline: 2px solid var(--amber); outline-offset: 2px; }
+  .note { font-size: 13px; color: var(--ink2); margin-top: 10px; }
+  .err { border-left: 3px solid var(--red); background: var(--red-bg); color: var(--red-ink); padding: 9px 14px;
+         margin: 0 0 18px; font-size: 14px; }
 
-  /* ---------- provisioning station ---------- */
-  .bench { display: grid; grid-template-columns: 360px minmax(0, 1fr); gap: 28px; }
-  @media (max-width: 1100px) { .bench { grid-template-columns: 1fr; } }
-  .line { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; margin-bottom: 22px; }
-  .line div { border: 1px solid var(--line); border-radius: 10px; padding: 10px 14px; color: var(--dim);
-              font-size: 16px; background: var(--panel); }
-  .line div b { display: block; font-size: 13px; letter-spacing: .6px; text-transform: uppercase; font-weight: 600; }
-  .line div.done { border-color: rgba(63,185,80,.5); color: var(--ok); }
-  .line div.cur { border-color: var(--accent); color: var(--text); }
-  .simcard { border: 1px solid var(--line); border-radius: 14px; background: var(--panel); padding: 18px 20px; }
-  .simcard h3 { margin: 0 0 12px; font-size: 14px; letter-spacing: .8px; text-transform: uppercase; color: var(--dim); }
-  .simcard dl { grid-template-columns: auto 1fr; gap: 8px 14px; font-size: 16px; }
-  .simcard dd { font-size: 16px; }
-  .simcard .empty { color: var(--dim); font-size: 16px; }
-  .act { margin-top: 18px; display: grid; gap: 14px; }
-  .act section { border: 1px solid var(--line); border-radius: 12px; padding: 14px 16px; }
-  .act section.locked { opacity: .45; }
-  .act h4 { margin: 0 0 4px; font-size: 16px; }
-  .act p { margin: 0 0 10px; color: var(--dim); font-size: 15px; }
-  .act button { font-size: 16px; justify-content: center; margin: 0; }
-  .act input { width: 100%; background: var(--bg); color: var(--text); border: 1px solid var(--line);
-               border-radius: 8px; padding: 9px 12px; font: inherit; font-size: 16px; margin-bottom: 8px; }
-  .checks { list-style: none; margin: 10px 0 0; padding: 0; display: grid; gap: 6px; font-size: 15px; }
-  .checks li { display: flex; justify-content: space-between; gap: 10px; color: var(--dim); }
-  .checks li b { font-weight: 600; }
-  .checks li.pass b { color: var(--ok); } .checks li.fail b { color: var(--fail); } .checks li.run b { color: var(--accent); }
-  #wt .stage { gap: 0 18px; } #wt .lane { gap: 0 18px; }
-  #wt .pnl { min-height: 190px; padding: 16px 18px; }
-  #wt .pnl .ti { font-size: 18px; }
+  table.checks { border-collapse: collapse; width: 100%; max-width: 760px; margin: 4px 0 16px; font-size: 14px; }
+  .checks th { text-align: left; font-family: var(--mono); font-weight: 400; font-size: 10.5px; letter-spacing: .1em;
+               text-transform: uppercase; color: var(--ink2); padding: 6px 8px; border-bottom: 1px solid var(--carbon); }
+  .checks td { padding: 8px; border-bottom: 1px solid var(--rule); }
+  .checks td.m { font-family: var(--mono); font-size: 12.5px; }
+  .verdict { font-family: var(--mono); font-size: 12px; letter-spacing: .08em; }
+  .pass { color: var(--green-ink); } .fail { color: var(--red-ink); } .run { color: var(--amber-ink); }
 
-  table.subs { width: 100%; border-collapse: collapse; font-size: 16px; }
-  .subs th { text-align: left; color: var(--dim); font-weight: 600; font-size: 13px; letter-spacing: .6px;
-             text-transform: uppercase; padding: 10px 12px; border-bottom: 1px solid var(--line); }
-  .subs td { padding: 12px; border-bottom: 1px solid var(--line); }
-  .subs td.mono { font-family: var(--mono); }
-  .subs tr.retired td { color: var(--dim); text-decoration: line-through; }
-  .subs tr.retired td:last-child, .subs tr.retired td:nth-last-child(2) { text-decoration: none; }
-  .subs button { width: auto; margin: 0; padding: 5px 12px; font-size: 14px; }
-  .tag-ok { color: var(--ok); } .tag-bad { color: var(--fail); }
+  /* ---------- sequence diagram ---------- */
+  .seqhead { display: grid; grid-template-columns: minmax(0, 1fr) 330px; align-items: end; margin-top: 30px; }
+  .lanes { display: grid; grid-template-columns: repeat(3, 1fr); text-align: center; }
+  .lanes div { font-family: var(--mono); font-size: 10.5px; letter-spacing: .12em; text-transform: uppercase; color: var(--ink2);
+               padding-bottom: 6px; }
+  .lanes div.att { color: var(--amber-ink); }
+  .seq { border-top: 1px solid var(--carbon); }
+  .st { display: grid; grid-template-columns: minmax(0, 1fr) 330px; border-bottom: 1px solid var(--rule); cursor: default; }
+  .st .txt { padding: 10px 14px 10px 0; display: grid; grid-template-columns: 34px 1fr; }
+  .st .num { font-family: var(--mono); font-size: 12px; color: var(--ink3); padding-top: 2px; }
+  .st .ttl { font-weight: 500; }
+  .st .why { color: var(--ink2); font-size: 13px; }
+  .st .vals { display: grid; grid-template-columns: max-content 1fr; gap: 3px 16px; margin-top: 8px; }
+  .st .vals span:nth-child(odd) { color: var(--ink2); font-size: 13px; }
+  .st .vals span:nth-child(even) { font-family: var(--mono); font-size: 13px; overflow-wrap: anywhere; cursor: help; }
+  .st svg { width: 330px; height: 100%; min-height: 46px; display: block; }
+  .st.future { opacity: .28; }
+  .st.cur { background: var(--sheet); }
+  .st.cur .ttl { font-size: 18px; }
+  .st.pass .num, .st.pass .ttl { color: var(--green-ink); }
+  .st.block .num, .st.block .ttl { color: var(--amber-ink); }
+  .st.fail .num, .st.fail .ttl { color: var(--red-ink); }
+  .st.skip .ttl { text-decoration: line-through; color: var(--ink3); }
+  .st .tag { font-family: var(--mono); font-size: 10px; letter-spacing: .1em; text-transform: uppercase; color: var(--ink3); margin-left: 8px; }
+  .life { stroke: var(--machined); stroke-width: 1; stroke-dasharray: 2 3; }
+  .msg { stroke: var(--carbon); stroke-width: 1.4; fill: none; }
+  .msg.att { stroke: var(--amber); }
+  .msg.anim { stroke-dasharray: 400; stroke-dashoffset: 400; animation: draw 1s ease-out forwards; }
+  @keyframes draw { to { stroke-dashoffset: 0; } }
+  .head { fill: var(--carbon); } .head.att { fill: var(--amber); }
+  .mlabel { font-family: var(--mono); font-size: 10px; fill: var(--carbon); }
+  .node { fill: var(--carbon); }
+
+  .player { display: flex; gap: 10px; align-items: center; margin-top: 14px; font-family: var(--mono); font-size: 12px; color: var(--ink2); }
+  .player .btn { padding: 5px 12px; font-family: var(--sans); font-size: 13px; }
+  .player select { font: inherit; background: var(--sheet); border: 1px solid var(--machined); border-radius: 3px; padding: 4px 6px; color: var(--carbon); }
+  .outcome { margin-top: 16px; border: 1px solid var(--carbon); padding: 12px 16px; display: flex; gap: 14px; align-items: baseline; }
+  .outcome b { font-family: var(--mono); font-weight: 500; font-size: 12px; letter-spacing: .12em; padding: 2px 8px; border-radius: 3px; }
+  .outcome.ok b { background: var(--green-bg); color: var(--green-ink); }
+  .outcome.blocked b { background: var(--amber-bg); color: var(--amber-ink); }
+  .outcome.fail b { background: var(--red-bg); color: var(--red-ink); }
+  .outcome span { font-size: 15px; } .outcome small { color: var(--ink2); font-size: 13px; display: block; }
+
+  /* ---------- protocol trace ---------- */
+  .trace { font-family: var(--mono); font-size: 12px; }
+  .tr { display: grid; grid-template-columns: 74px 22px minmax(0, 1fr) 52px; gap: 0 8px; padding: 6px 4px;
+        border-bottom: 1px solid var(--rule); }
+  .tr .tm { color: var(--ink3); font-size: 11px; }
+  .tr .dir { color: var(--ink3); font-size: 10px; letter-spacing: .08em; padding-top: 1px; }
+  .tr .raw { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--carbon); }
+  .tr.rx .raw { font-weight: 500; }
+  .tr .dec { grid-column: 3 / 5; font-family: var(--sans); font-size: 12px; color: var(--ink2); }
+  .tr .rtt { text-align: right; color: var(--ink3); font-size: 11px; }
+  .tr.rx .dir { color: var(--green-ink); }
+  .tr.hl { background: var(--amber-bg); outline: 1px solid var(--amber); }
+  .tr.bad .raw { color: var(--red-ink); }
+  .trace-empty { color: var(--ink3); font-family: var(--sans); font-size: 13px; padding: 10px 0; }
+  .foot { font-size: 12px; color: var(--ink3); margin-top: 12px; }
+
+  /* ---------- certificate ---------- */
+  .cert { background: var(--sheet); border: 1px solid var(--carbon); padding: 26px 30px; max-width: 820px; margin-top: 26px;
+          position: relative; }
+  .cert .top { display: flex; justify-content: space-between; align-items: baseline; border-bottom: 1px solid var(--carbon);
+               padding-bottom: 10px; margin-bottom: 16px; }
+  .cert h2 { margin: 2px 0 0; font-size: 22px; font-weight: 600; }
+  .cert .res { font-family: var(--mono); font-size: 14px; letter-spacing: .1em; padding: 4px 10px; border: 1.5px solid; border-radius: 3px; }
+  .cert .res.ok { color: var(--green-ink); border-color: var(--green); }
+  .cert .res.bad { color: var(--red-ink); border-color: var(--red); }
+  .cert .grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px 22px; margin-bottom: 16px; }
+  .cert .grid div span { display: block; }
+  .cert .grid .v { font-family: var(--mono); font-size: 13px; }
+  .cert ul { margin: 6px 0 0; padding-left: 18px; color: var(--ink2); font-size: 13px; }
+  .cert .stamp { position: absolute; right: 30px; top: 70px; transform: rotate(-8deg); color: var(--amber-ink); border: 2px solid var(--amber);
+                 font-family: var(--mono); letter-spacing: .14em; padding: 4px 10px; font-size: 13px; background: var(--amber-bg); }
+
+  /* ---------- subscribers ---------- */
+  .subs { max-width: 1280px; margin: 0 auto; padding: 26px 32px 60px; }
+  table.reg { width: 100%; border-collapse: collapse; }
+  .reg th { text-align: left; font-family: var(--mono); font-weight: 400; font-size: 10.5px; letter-spacing: .1em; text-transform: uppercase;
+            color: var(--ink2); padding: 8px 10px; border-bottom: 1px solid var(--carbon); }
+  .reg td { padding: 11px 10px; border-bottom: 1px solid var(--rule); font-size: 14px; vertical-align: top; }
+  .reg td.m { font-family: var(--mono); font-size: 13px; }
+  .reg tr.retired td { color: var(--ink3); }
+  .reg .btn { padding: 4px 10px; font-size: 13px; }
+
+  .overlay { position: fixed; inset: 0; background: rgba(32, 35, 31, .35); display: grid; place-items: start center; overflow: auto;
+             padding: 40px 20px; z-index: 10; }
+  .overlay .cert { margin-top: 0; box-shadow: 0 20px 60px rgba(0,0,0,.18); }
+  .help { background: var(--sheet); border: 1px solid var(--carbon); padding: 22px 26px; width: 420px; }
+  .help table td { padding: 4px 12px 4px 0; font-size: 14px; }
+
+  @media (max-width: 1250px) { .bench { grid-template-columns: 300px minmax(0, 1fr); height: auto; }
+                               .bench > .col:last-child { grid-column: 1 / 3; border-left: 0; border-top: 1px solid var(--machined); } }
+  @media print {
+    header, .bench, .subs, .overlay .row { display: none !important; }
+    body { background: #fff; } .overlay { position: static; background: none; padding: 0; } .overlay .cert { box-shadow: none; }
+  }
+  @media (prefers-reduced-motion: reduce) { .msg.anim { animation: none; stroke-dashoffset: 0; } .oled.flash { animation: none; } }
 </style>
 </head>
 <body>
-<div class="simbanner" id="simbanner">Simulated SIM: no board connected. Development only, not a hardware demo.</div>
 <header>
-  <h1>Open SIM <span>· an inspectable SIM for private 4G/5G networks</span></h1>
-  <div class="seg" id="viewseg"><button data-view="bench" class="on">Bench</button><button data-view="subs">Subscribers</button><button data-view="console">Console</button></div>
-  <span class="pill"><span class="dot" id="dot"></span><span id="conn">connecting…</span></span>
-  <div class="stats">
-    <span><b id="s-acc">0</b>logins accepted</span>
-    <span><b id="s-blk">0</b>attacks blocked</span>
+  <div class="brand"><b>OPEN SIM</b><span>Bench 001 · provisioning station for private 4G/5G networks</span></div>
+  <nav><button data-view="bench" class="on">Bench</button><button data-view="subs">Subscribers</button></nav>
+  <div class="hdr-right">
+    <span id="simstamp" class="simstamp" hidden title="No board: a Python model of the SIM answers. Never record the demo in this mode.">SIMULATED SIM</span>
+    <span id="link"><span class="led"></span>no link</span>
+    <span id="rev" title="Station code revision (git)"></span>
+    <span><kbd>?</kbd> keys</span>
   </div>
 </header>
 
-<div hidden>
-<svg id="ic-network" viewBox="0 0 24 24"><path d="M12 9v13M8 22h8M9.5 13.5 12 9l2.5 4.5M8.5 17h7"/><path d="M7.8 5.2a6 6 0 0 0 0 7.6M16.2 5.2a6 6 0 0 1 0 7.6M5 2.5a10 10 0 0 0 0 13M19 2.5a10 10 0 0 1 0 13"/><circle cx="12" cy="9" r="1.2"/></svg>
-<svg id="ic-device" viewBox="0 0 24 24"><rect x="6" y="2" width="12" height="20" rx="2.5"/><path d="M10.5 18.5h3"/></svg>
-<svg id="ic-sim" viewBox="0 0 24 24"><path d="M6 2h8l5 5v13a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2z"/><rect x="8" y="10" width="8" height="8" rx="1"/><path d="M12 10v8M8 14h8"/></svg>
-<svg id="ic-attacker" viewBox="0 0 24 24"><path d="M12 9v13M8 22h8M9.5 13.5 12 9l2.5 4.5"/><path d="M7.8 5.2a6 6 0 0 0 0 7.6M16.2 5.2a6 6 0 0 1 0 7.6"/><path d="M3 3l18 18"/></svg>
-</div>
-<div id="benchview" style="max-width:1500px;margin:0 auto;padding:22px 32px 120px">
-  <div class="line" id="line"></div>
-  <div class="error" id="wt-error"></div>
-  <div class="bench">
-    <div>
-      <div class="simcard"><h3>SIM on the bench</h3><div id="simcard"></div></div>
-      <div class="act">
-        <section id="a-detect"><h4>1 · Detect</h4><p>Read the SIM. It answers with its identity and key fingerprint, and says so on its own screen.</p>
-          <button id="st-detect">Detect SIM</button></section>
-        <section id="a-issue"><h4>2 · Issue key</h4><p>The chip makes its own key. Only a sealed copy comes back to the station.</p>
-          <button id="st-issue">Issue new key</button></section>
-        <section id="a-register"><h4>3 · Register</h4><p id="reg-hint">Give the SIM a label and the next subscriber number.</p>
-          <input id="st-label" maxlength="40" placeholder="Label, e.g. Line 3 sensor">
-          <button id="st-register">Register</button></section>
-        <section id="a-verify"><h4>4 · Verify</h4><p>Acceptance test on the chip: one genuine login, three attacks.</p>
-          <button id="st-verify">Run acceptance test</button><ul class="checks" id="checks"></ul></section>
+<main id="benchview" class="bench">
+  <!-- left: the physical device under test -->
+  <section class="col">
+    <div class="sec"><span class="cap">Device under test</span></div>
+    <div class="dut" id="dut">
+      <svg viewBox="0 0 280 170" aria-label="Dabao board with OLED, wired over I2C, USB to the station">
+        <path class="stroke" d="M18 6 V40" /><text class="lbl" x="24" y="16" id="dut-usb">USB · station</text>
+        <rect class="fillp" x="6" y="40" width="148" height="74" rx="6" />
+        <rect class="fillp" x="10" y="64" width="12" height="26" rx="2" />
+        <rect class="fillp" x="56" y="54" width="46" height="46" rx="2" />
+        <text class="lblb" x="79" y="74" text-anchor="middle">BAOCHIP</text><text class="lbl" x="79" y="86" text-anchor="middle">1X</text>
+        <g id="pins"></g>
+        <text class="lbl" x="12" y="128">DABAO · RISC-V 350 MHz · TRNG · AES</text>
+        <path class="stroke" d="M128 52 C 170 52, 170 40, 196 40" /><path class="stroke" d="M128 60 C 172 60, 172 52, 196 52" />
+        <path class="stroke" d="M128 98 C 175 98, 176 64, 196 64" /><path class="stroke" d="M128 106 C 178 106, 178 76, 196 76" />
+        <text class="lbl" x="134" y="49">PB11 SCL</text><text class="lbl" x="134" y="71">PB12 SDA</text>
+        <text class="lbl" x="134" y="95">3V3</text><text class="lbl" x="134" y="122">GND</text>
+        <rect class="fillp" x="196" y="30" width="78" height="58" rx="3" />
+        <rect x="203" y="37" width="64" height="40" rx="1" fill="#0B0D0F" />
+        <text class="lbl" x="235" y="100" text-anchor="middle">SSD1306 OLED</text>
+        <text class="lbl" x="6" y="158" id="dut-state">state: unknown</text>
+      </svg>
+    </div>
+
+    <div class="oled" id="oled"><div class="px blank" id="oled-px">no readback yet</div></div>
+    <div class="oled-cap"><span id="oled-src">SIM's own screen, read back</span><span id="oled-age"></span></div>
+
+    <div class="gap"></div>
+    <div class="sec"><span class="cap">The SIM</span></div>
+    <dl class="facts" id="facts"></dl>
+    <div class="age" id="facts-age"></div>
+  </section>
+
+  <!-- centre: the procedure -->
+  <section class="col proc">
+    <div class="rail" id="rail"></div>
+    <div class="err" id="err" hidden></div>
+    <div id="panel"></div>
+    <div id="exchange" hidden>
+      <div class="seqhead"><span class="cap" id="seq-title">Exchange</span><div class="lanes" id="lanes"></div></div>
+      <div class="seq" id="seq"></div>
+      <div class="player">
+        <button class="btn ghost" id="back">Back</button><button class="btn ghost" id="next">Next</button>
+        <label><input type="checkbox" id="auto" checked> auto</label>
+        <select id="speed" title="Seconds per step"><option value="3500">slow</option><option value="1800" selected>normal</option><option value="700">fast</option></select>
+        <span id="pos"></span>
       </div>
+      <div id="outcome"></div>
     </div>
-    <div id="wt">
-      <div class="stage" id="stage"></div>
-      <div class="lane" id="lane"></div>
-      <div class="stepper" id="stepper"></div>
-      <div class="card idle" id="card">
-        <div class="kick">Provisioning station</div>
-        <h2>Start with Detect</h2>
-        <p>Each step of issuing and verifying a SIM plays here. The SIM's own screen shows what the chip did.</p>
-      </div>
-      <div class="result" id="result" hidden></div>
-    </div>
-  </div>
-</div>
+    <div id="certbox"></div>
+  </section>
 
-<div id="subsview" style="max-width:1500px;margin:0 auto;padding:22px 32px 60px" hidden>
-  <table class="subs"><thead><tr><th>Label</th><th>IMSI</th><th>Key fingerprint</th><th>Issued</th><th>Acceptance test</th><th>SIM's own counts</th><th>Status</th><th></th></tr></thead>
-  <tbody id="subs"></tbody></table>
-  <p class="muted" style="font-size:15px;margin-top:16px">No keys are stored here, only fingerprints. Keys live in the SIM's RAM and in the station's memory, never on disk.</p>
-</div>
-<div class="bar" id="bar">
-  <button id="back">Back</button>
-  <button id="next" class="primary">Next</button>
-  <label><input type="checkbox" id="auto"> Auto-play</label>
-  <select id="speed"><option value="5000">Slow</option><option value="3000">Normal</option><option value="1500">Fast</option></select>
-  <div class="wire" id="wire"><div>wire: nothing sent yet</div></div>
-</div>
-
-<main id="console" hidden>
-  <aside>
-    <div class="label">Demo</div>
-    <button class="primary" data-run="all">Run full demo</button>
-
-    <div class="label">Phone</div>
-    <button data-run="identity">Read identity <small>IMSI</small></button>
-    <div class="label">Private network</div>
-    <button data-run="login">Log in <small>genuine</small></button>
-    <div class="label">Attacks</div>
-    <button data-run="replay">Replay <small>old challenge</small></button>
-    <button data-run="fake">Fake network <small>forged MAC</small></button>
-    <button data-run="wrongkey">Wrong key <small>impostor</small></button>
-    <div class="label">Key lifecycle</div>
-    <button data-run="provision">New key from chip <small>TRNG</small></button>
-    <button data-run="testkey">Back to test key <small>3GPP</small></button>
-
-    <div class="label">SIM · Dabao</div>
-    <dl>
-      <dt>IMSI</dt><dd id="imsi">—</dd>
-      <dt>Key</dt><dd id="fp">—</dd>
-      <dt>Key origin</dt><dd id="korigin">—</dd>
-      <dt>SQN accepted</dt><dd id="sqn">—</dd>
-    </dl>
-    <p class="muted">The key is never shown. The fingerprint is a key check value (AES of zeros): it identifies the key without revealing any of it.</p>
-    <button id="connect" style="margin-top:14px">Reconnect <small id="port"></small></button>
-  </aside>
-
-  <section>
-    <div class="error" id="error"></div>
-    <div class="verdict" id="verdict">
-      <div class="icon" id="v-icon"></div>
-      <div><h2 id="v-title">Ready</h2><p id="v-detail">Run the full demo, or pick a step on the left.</p></div>
-    </div>
-
-    <div class="label">Inside the SIM <span style="text-transform:none;letter-spacing:0;font-weight:400">· last authentication</span></div>
-    <div class="steps" id="steps"></div>
-
-    <div class="label">Wire log</div>
-    <div class="log" id="log"><div>Nothing yet.</div></div>
+  <!-- right: protocol trace -->
+  <section class="col">
+    <div class="sec"><span class="cap">Protocol trace</span><span class="cap" id="trace-n"></span></div>
+    <div class="trace" id="trace"><div class="trace-empty">Every line sent to the chip and every reply appears here, with the measured round trip.</div></div>
+    <div class="foot">USB CDC serial. Round trip is measured from the first character sent to the reply line, and includes the 2 ms per character pacing the Xous console needs.</div>
   </section>
 </main>
 
+<main id="subsview" class="subs" hidden>
+  <div class="sec"><span class="cap">Subscribers issued at this bench</span></div>
+  <table class="reg"><thead><tr><th>Label</th><th>IMSI</th><th>Key (KCV)</th><th>Issued</th><th>Acceptance test</th><th>SIM's own counts</th><th>Status</th><th></th></tr></thead>
+    <tbody id="reg"></tbody></table>
+  <p class="foot">No keys are stored, only fingerprints (key check values). Keys live in the SIM's RAM and in the station's memory, never on disk. A private network's core (for example Open5GS) needs IMSI, K and OPc per subscriber; loading them is the next step, and this station does not export plain keys.</p>
+</main>
+
+<div class="overlay" id="overlay" hidden></div>
+
 <script>
+"use strict";
 const $ = id => document.getElementById(id);
-const ICON = { ok: "OK", blocked: "STOP", fail: "ERR" };
-const ORDER = ["identity", "login", "replay", "fake", "wrongkey"];
-let busy = false, logLines = [];
+const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+const CHECKS = ["login", "fake", "replay", "wrongkey"];
+const STATIONS = [
+  { key: "detect", n: "01", t: "Detect", s: "read the SIM" },
+  { key: "issue", n: "02", t: "Issue key", s: "born in the chip" },
+  { key: "register", n: "03", t: "Register", s: "subscriber number" },
+  { key: "verify", n: "04", t: "Verify", s: "acceptance test" },
+];
+const S = { st: null, station: null, wire: [], screen: null, wt: null, wi: 0, busy: false, sel: null, view: "bench",
+            lastScreenT: 0, hl: null, error: null, animKey: null };
 
-function esc(s) { return String(s).replace(/[&<>"]/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c])); }
-
-function renderSteps(steps) {
-  $("steps").innerHTML = steps.map(s => `
-    <div class="step ${s.state}">
-      <div class="n">${s.n}</div>
-      <div><div class="t">${esc(s.title)}</div><div class="w">${esc(s.what)}</div></div>
-      <div class="b">${esc(s.badge)}</div>
-      ${s.vals.length ? `<div class="v">${s.vals.map(([k, v]) => `<span>${esc(k)}</span><span>${esc(v)}</span>`).join("")}</div>` : ""}
-    </div>`).join("");
+// ---------------------------------------------------------------- server
+async function post(path, body) {
+  const r = await fetch(path, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body || {}) });
+  return absorb(await r.json());
 }
-
-function renderState(st) {
-  lastState = st;
-  $("simbanner").style.display = st.simulated ? "block" : "none";
-  renderWire(st.wire);
-  if (!wt || !wtBusy) renderWt();
-  renderStation(st.station);
-  $("dot").classList.toggle("on", st.connected);
-  $("conn").textContent = st.connected ? `Dabao connected · ${st.port}` : "Dabao not connected";
-  $("port").textContent = st.port;
-  $("imsi").textContent = st.sim.imsi || "—";
-  $("fp").textContent = st.sim.fp || "—";
-  $("korigin").textContent = { test: "public 3GPP test key", chip: "made inside the chip" }[st.sim.key] || "—";
-  $("sqn").textContent = st.sim.sqn ?? "—";
-  $("s-acc").textContent = st.stats.accepted;
-  $("s-blk").textContent = st.stats.blocked;
-  showError(st.error);
-  document.querySelectorAll("[data-run]").forEach(b => b.disabled = busy || !st.connected);
-  $("connect").disabled = busy;
+async function getState() {
+  const r = await fetch("/api/state");
+  const st = await r.json();
+  S.st = st;
+  absorb({ wire: st.wire, screen: st.screen, station: st.station, error: st.error });
+  return st;
 }
-
-
-// ======================= Walkthrough =======================
-let wt = null, wi = 0, wtBusy = false, autoTimer = null, lastState = null;
-const PANEL_KEYS = ["network", "device", "sim"];
-
-function icon(id) { return document.getElementById("ic-" + id).outerHTML.replace(/ id="[^"]+"/, ""); }
-
-function idlePanels(st) {
-  const key = { test: "public 3GPP test key", chip: "made inside the chip" }[st.sim.key] || "—";
-  return {
-    network: { title: "Private network", sub: "Authentication centre (HSS / UDM)", fp: st.net_fp || "—", attacker: false },
-    device: { title: "Device", sub: "Raspberry Pi 4B: modem and phone", status: "No service" },
-    sim: { title: "SIM", sub: "Baochip-1x on the Dabao board", fp: st.sim.fp || "—", origin: key },
-  };
-}
-
-function renderPanels(p, active) {
-  const net = p.network, dev = p.device, sim = p.sim;
-  const stCls = /Registered|installed/.test(dev.status) ? "status-ok" : /rejected|failed|not present/i.test(dev.status) ? "status-bad" : "";
-  $("stage").innerHTML = `
-    <div class="pnl ${net.attacker ? "attacker" : ""} ${active === "network" ? "active" : ""}">
-      <div class="hd">${icon(net.attacker ? "attacker" : "network")}<div><div class="ti">${esc(net.title)}</div><div class="sb">${esc(net.sub)}</div></div></div>
-      <dl><dt>Key</dt><dd>${esc(net.fp)}</dd></dl>
-      <div class="note">${net.attacker ? "Does not hold the SIM's key." : "Shared secret. Never transmitted."}</div>
-    </div>
-    <div class="pnl ${active === "device" ? "active" : ""}">
-      <div class="hd">${icon("device")}<div><div class="ti">${esc(dev.title)}</div><div class="sb">${esc(dev.sub)}</div></div></div>
-      <dl><dt>Status</dt><dd class="${stCls}">${esc(dev.status)}</dd></dl>
-      <div class="note">Relays messages. Holds no key.</div>
-    </div>
-    <div class="pnl ${active === "sim" ? "active" : ""}">
-      <div class="hd">${icon("sim")}<div><div class="ti">${esc(sim.title)}</div><div class="sb">${esc(sim.sub)}</div></div></div>
-      <dl><dt>Key</dt><dd>${esc(sim.fp)}</dd><dt>Origin</dt><dd>${esc(sim.origin)}</dd></dl>
-      <div class="note">Shared secret. Never transmitted.</div>
-    </div>`;
-}
-
-function renderArrow(a, warn) {
-  const lane = $("lane");
-  lane.innerHTML = "";
-  if (!a) return;
-  const i = PANEL_KEYS.indexOf(a.frm), j = PANEL_KEYS.indexOf(a.to);
-  const lo = Math.min(i, j), hi = Math.max(i, j);
-  const el = document.createElement("div");
-  el.className = `arr ${j > i ? "r" : "l"} ${warn ? "warn" : ""}`;
-  // span from the middle of one panel to the middle of the other
-  el.style.gridColumn = `${lo + 1} / ${hi + 2}`;
-  el.style.margin = "0 16%";
-  el.innerHTML = `<span>${esc(a.label)}</span>`;
-  lane.appendChild(el);
-  requestAnimationFrame(() => requestAnimationFrame(() => el.classList.add("go")));
-}
-
-function renderWire(wire) {
-  if (!wire || !wire.length) return;
-  const last = wire.slice(-2);
-  $("wire").innerHTML = last.map(w =>
-    `<div class="${w.dir === "<" ? "in" : ""}" title="${esc(w.text)}"><b>${w.dir === ">" ? "&gt;" : "&lt;"}</b> ${esc(w.text)}</div>`).join("");
-}
-
-function renderWt() {
-  const btns = document.querySelectorAll("[data-wt]");
-  btns.forEach(b => { b.classList.toggle("on", wt && b.dataset.wt === wt.name); b.disabled = wtBusy || !(lastState && lastState.connected); });
-  $("back").disabled = wtBusy || !wt || wi === 0;
-  $("next").disabled = wtBusy || !wt || wi >= wt.steps.length - 1;
-  if (!wt) {
-    if (lastState) renderPanels(idlePanels(lastState), null);
-    $("stepper").innerHTML = ""; $("result").hidden = true; $("lane").innerHTML = "";
-    $("card").className = "card idle";
-    $("card").innerHTML = `<div class="kick">Provisioning station</div><h2>${station && station.sim ? "SIM detected" : "Start with Detect"}</h2>
-      <p>Issuing a key and the acceptance test play here step by step. The SIM's own screen shows what the chip did.</p>`;
-    return;
-  }
-  const s = wt.steps[wi], n = wt.steps.length;
-  renderPanels(wt.panels, s.active);
-  $("stepper").innerHTML = wt.steps.map((x, k) =>
-    `<div class="${k === wi ? "cur" : ""} ${k <= wi ? x.state : "pending"}">${k + 1} ${esc(x.title)}</div>`).join("");
-  const SRC = { network: wt.panels.network.attacker ? "From the attacker" : "From the network (Pi)",
-                device: "Device: sent to the chip now", sim: "From the SIM (chip)" };
-  const card = $("card");
-  card.className = "card " + s.state;
-  card.innerHTML = `
-    <div class="kick"><span>Step ${wi + 1} of ${n}</span><span class="src">${esc(SRC[s.source] || s.source)}</span></div>
-    <h2>${esc(s.title)}</h2>
-    <p>${esc(s.sentence)}</p>
-    <div class="vals">${s.values.map(v => `<span>${esc(v.label)}</span><span title="${esc(v.full)}">${esc(v.value)}</span>`).join("")}</div>
-    ${wt.notes.length && wi === 0 ? `<p style="margin-top:16px;font-size:17px;color:var(--dim)">${esc(wt.notes.join(" "))}</p>` : ""}`;
-  const r = wt.result;
-  $("result").hidden = !(r && wi === n - 1);
-  if (r) { $("result").className = "result " + r.tone; $("result").innerHTML = `${esc(r.text)}<small>${esc(r.detail)}</small>`; }
-}
-
-async function wtCall(path) {
-  const r = await api(path, "POST");
-  renderWire(r.wire);
-  if (r.error) { $("wt-error").style.display = "block"; $("wt-error").textContent = r.error; return null; }
-  $("wt-error").style.display = "none";
+function absorb(r) {
+  if (r.wire) S.wire = r.wire;
+  if ("screen" in r) S.screen = r.screen;
+  if (r.station) S.station = r.station;
+  S.error = r.error || null;
   return r;
 }
 
-async function wtStart(name) {
-  if (wtBusy) return;
-  stopAuto(); wtBusy = true; renderWt();
-  try {
-    const v = await wtCall("/api/wt/prepare/" + name);
-    if (v) { wt = v; wi = 0; }
-  } finally { wtBusy = false; renderWt(); if (wt) renderArrow(wt.steps[0].arrow, wt.panels.network.attacker); }
-  if ($("auto").checked) scheduleAuto();
+// ---------------------------------------------------------------- helpers
+const imsiFmt = i => i && i.length === 15 ? `${i.slice(0, 3)} ${i.slice(3, 5)} ${i.slice(5)}` : (i || "—");
+function ago(t) {
+  if (!t) return "";
+  const s = Math.max(0, Math.round((Date.now() - t) / 1000));
+  return s < 60 ? `${s} s ago` : `${Math.floor(s / 60)} min ago`;
+}
+function clock(t) {
+  const d = new Date(t);
+  return d.toTimeString().slice(0, 8) + "." + String(d.getMilliseconds()).padStart(3, "0");
+}
+function wrap10(text) {               // same greedy wrap as the chip's oled.rs: 10 chars a line
+  const lines = []; let line = "";
+  for (let w of text.split(/\s+/).filter(Boolean)) {
+    while (w.length > 10) { if (line) { lines.push(line); line = ""; } lines.push(w.slice(0, 10)); w = w.slice(10); }
+    if (!line) line = w; else if (line.length + 1 + w.length <= 10) line += " " + w; else { lines.push(line); line = w; }
+  }
+  if (line) lines.push(line);
+  return lines;
+}
+function stage() { return S.station ? S.station.stage : 0; }
+function connected() { return !!(S.st && S.st.connected); }
+
+// ---------------------------------------------------------------- header + device
+function renderHeader() {
+  const st = S.st; if (!st) return;
+  $("simstamp").hidden = !st.simulated;
+  const on = st.connected;
+  $("link").innerHTML = `<span class="led ${on ? "on" : ""}"></span>${on ? "link" : st.port_present ? "port idle" : "not present"} · ${esc(st.port)}`;
+  $("rev").textContent = st.rev ? "rev " + st.rev : "";
 }
 
-async function wtNext() {
-  if (wtBusy || !wt || wi >= wt.steps.length - 1) return false;
-  wtBusy = true; renderWt();
-  try {
-    if (wi + 1 === wt.send_at && !wt.sent) {
-      const v = await wtCall("/api/wt/send");
-      if (!v) return false;
-      wt = v;
-    }
-    wi++;
-  } finally {
-    wtBusy = false; renderWt();
-    const s = wt && wt.steps[wi];
-    if (s) renderArrow(s.arrow, wt.panels.network.attacker && s.active !== "sim");
-    renderStation();
+function renderDevice() {
+  const st = S.st || {}, present = st.port_present, sim = (S.station && S.station.sim) || null;
+  $("dut").classList.toggle("absent", !present);
+  $("dut-usb").textContent = "USB · " + (st.simulated ? "simulated" : st.port || "station");
+  $("dut-state").textContent = !present ? "state: NOT PRESENT · unplugged" : st.connected ? "state: app running, answering" : "state: present, not answering";
+  // pin header
+  let pins = ""; for (let i = 0; i < 10; i++) pins += `<circle cx="${40 + i * 10}" cy="46" r="1.6" fill="#20231F"/><circle cx="${40 + i * 10}" cy="108" r="1.6" fill="#20231F"/>`;
+  $("pins").innerHTML = pins;
+
+  const sc = S.screen, px = $("oled-px");
+  if (!present) {
+    px.className = "px blank"; px.textContent = "no SIM present";
+    $("oled-src").textContent = "SIM's own screen"; $("oled-age").textContent = "";
+  } else if (!sc || sc.state === "NONE") {
+    px.className = "px blank"; px.textContent = "the SIM hasn't drawn anything yet";
+    $("oled-src").textContent = "SIM's own screen, read back"; $("oled-age").textContent = sc ? ago(sc.t) : "";
+  } else {
+    const lines = wrap10(sc.text);
+    px.className = "px" + (lines.length > 4 ? " small" : "");
+    px.textContent = lines.slice(0, lines.length > 4 ? 8 : 4).join("\n");
+    $("oled-src").innerHTML = sc.state === "DRAWN" ? `read back from the SIM <span class="src">chip</span>`
+      : `<span class="fail">SIM chose this, but no screen answered on I2C</span>`;
+    $("oled-age").textContent = ago(sc.t);
+    if (sc.t !== S.lastScreenT) { S.lastScreenT = sc.t; const o = $("oled"); o.classList.remove("flash"); void o.offsetWidth; o.classList.add("flash"); }
   }
+  $("oled").onmouseenter = () => sc && highlight(sc.ref); $("oled").onmouseleave = () => highlight(null);
+
+  const row = (k, v, src) => `<dt>${k}</dt><dd>${esc(v)}${src ? `<span class="src">${src}</span>` : ""}</dd>`;
+  $("facts").innerHTML = !sim ? `<dt>—</dt><dd>Press Detect to read the SIM</dd>` :
+    row("Label", sim.label || "not registered", "station") +
+    row("IMSI", imsiFmt(sim.imsi), "chip") +
+    row("ICCID", "8901000000000000001F", "chip") +
+    row("Key fingerprint", sim.fp, "chip") +
+    row("Key origin", sim.key === "chip" ? "made in the chip" : "public test key", "chip") +
+    row("Replay counter", sim.sqn ?? "—", "chip") +
+    row("Station holds key", sim.key_held ? "yes · memory only" : "no", "station") +
+    row("Acceptance test", sim.result || "not run", "station");
+  $("facts-age").textContent = st.sim_t ? "chip values read " + ago(st.sim_t) : "";
+}
+
+// ---------------------------------------------------------------- procedure
+function renderRail() {
+  const sg = stage(), sel = S.sel ?? Math.min(sg, 3);
+  $("rail").innerHTML = STATIONS.map((x, i) => {
+    const cls = [i < sg ? "done" : "", i === Math.min(sg, 3) ? "cur" : "", i === sel ? "sel" : "", i > sg ? "locked" : ""].join(" ");
+    return `<button class="${cls}" data-st="${i}" ${i > sg ? "disabled" : ""}><span class="n">${x.n}</span><span class="t">${x.t}</span><span class="s">${i < sg ? "done" : x.s}</span></button>`;
+  }).join("");
+  document.querySelectorAll("[data-st]").forEach(b => b.onclick = () => { S.sel = +b.dataset.st; render(); });
+}
+
+function renderPanel() {
+  const sg = stage(), sel = S.sel ?? Math.min(sg, 3), sim = S.station && S.station.sim, on = connected() && !S.busy;
+  const err = $("err"); err.hidden = !S.error; err.textContent = S.error || "";
+  let h = "";
+  if (!connected()) {
+    h = `<h1>Station offline</h1><p class="lede">${S.st && !S.st.port_present ? "No SIM is plugged in. Plug the Dabao into the station's USB port, wait a few seconds, then reconnect." : "The SIM is plugged in but not answering. Press RESET on the Dabao, wait 5 s, then reconnect."}</p>
+      <div class="row"><button class="btn" id="reconnect">Reconnect</button></div>`;
+  } else if (sel === 0) {
+    h = `<h1>Detect the SIM</h1><p class="lede">The station asks the SIM who it is. The SIM answers with its subscriber number, its key fingerprint and its replay counter, and says <span class="mono">SIM READY</span> on its own screen.</p>
+      <div class="row"><button class="btn" id="a-detect" ${on ? "" : "disabled"}>Detect SIM <kbd>D</kbd></button></div>`;
+  } else if (sel === 1) {
+    h = `<h1>Issue a key, born in the chip</h1><p class="lede">The chip's hardware random generator makes a fresh 128-bit key. It stays in the chip. Only its fingerprint and a copy sealed with the operator's transport key come back to the station.</p>
+      <div class="row"><button class="btn" id="a-issue" ${on && sg >= 1 ? "" : "disabled"}>Issue new key <kbd>I</kbd></button></div>
+      ${sim && sim.key === "chip" ? `<p class="note">This SIM already has a chip-made key (${esc(sim.fp)}). Issuing again replaces it.</p>` : ""}`;
+  } else if (sel === 2) {
+    const reg = sim && sim.registered;
+    h = `<h1>Register the subscriber</h1><p class="lede">${reg ? `Registered as <span class="mono">${esc(imsiFmt(sim.imsi))}</span>. Change the label and register again to rename it.`
+      : `The station writes the next free subscriber number, <span class="mono">${esc(imsiFmt(S.station && S.station.next_imsi))}</span>, into the SIM and adds it to the subscriber list.`}</p>
+      <div class="row"><input class="field" id="label" maxlength="40" placeholder="Label, e.g. Line 3 sensor" value="${esc((sim && sim.label) || "")}">
+      <button class="btn" id="a-register" ${on && sg >= 2 ? "" : "disabled"}>Register <kbd>R</kbd></button></div>`;
+  } else {
+    const v = S.station && S.station.verify;
+    const rows = CHECKS.map(c => {
+      const ck = v && v.checks.find(x => x.name === c), running = S.busy && S.wt && S.wt.name === c;
+      const word = ck && ck.ok === true ? `<span class="verdict pass">PASS</span>` : ck && ck.ok === false ? `<span class="verdict fail">FAIL</span>` : running ? `<span class="verdict run">RUNNING</span>` : `<span class="verdict" style="color:var(--ink3)">—</span>`;
+      const exp = { login: "accepted · DB 08", fake: "refused · 98 62", replay: "refused · DC 0E", wrongkey: "refused · 98 62" }[c];
+      const lbl = { login: "Genuine login", fake: "Fake base station", replay: "Replayed challenge", wrongkey: "Network with the wrong key" }[c];
+      return `<tr><td>${lbl}</td><td class="m">${exp}</td><td>${word}</td></tr>`;
+    }).join("");
+    h = `<h1>Acceptance test</h1><p class="lede">Four checks against the chip itself. A SIM ships only if it accepts its own network and refuses all three attacks. The result becomes a certificate.</p>
+      <table class="checks"><thead><tr><th>Check</th><th>Expected reply from the SIM</th><th>Result</th></tr></thead><tbody>${rows}</tbody></table>
+      <div class="row"><button class="btn" id="a-verify" ${on && sg >= 3 ? "" : "disabled"}>Run acceptance test <kbd>V</kbd></button></div>`;
+  }
+  $("panel").innerHTML = h;
+  const bind = (id, fn) => { const b = $(id); if (b) b.onclick = fn; };
+  bind("reconnect", doReconnect); bind("a-detect", doDetect); bind("a-issue", doIssue); bind("a-register", doRegister); bind("a-verify", doVerify);
+  const lab = $("label"); if (lab) lab.onkeydown = e => { if (e.key === "Enter") doRegister(); };
+}
+
+// ---------------------------------------------------------------- sequence diagram (the step player)
+const LANE_X = [55, 165, 275];
+function arrowSvg(a, att, animate, h) {
+  const lanes = ["network", "device", "sim"];
+  let s = `<svg viewBox="0 0 330 ${h}" preserveAspectRatio="none" style="height:${h}px">`;
+  LANE_X.forEach(x => s += `<line class="life" x1="${x}" y1="0" x2="${x}" y2="${h}"/>`);
+  if (a) {
+    const i = lanes.indexOf(a.frm), j = lanes.indexOf(a.to), x1 = LANE_X[i], x2 = LANE_X[j], y = 26, dir = x2 > x1 ? 1 : -1;
+    const red = att && a.frm === "network";
+    s += `<circle class="node" cx="${x1}" cy="${y}" r="2.6"/>`;
+    s += `<line class="msg ${red ? "att" : ""} ${animate ? "anim" : ""}" x1="${x1}" y1="${y}" x2="${x2 - dir * 7}" y2="${y}"/>`;
+    s += `<path class="head ${red ? "att" : ""}" d="M${x2} ${y} l${-dir * 8} -4 v8 z"/>`;
+    s += `<text class="mlabel" x="${(x1 + x2) / 2}" y="${y - 7}" text-anchor="middle">${esc(a.label)}</text>`;
+  }
+  return s + `</svg>`;
+}
+
+function renderExchange() {
+  const w = S.wt, box = $("exchange");
+  if (!w) { box.hidden = true; return; }
+  box.hidden = false;
+  const att = w.panels.network.attacker;
+  const titles = { login: "Exchange · genuine login", fake: "Exchange · fake base station", replay: "Exchange · replayed challenge",
+                   wrongkey: "Exchange · network with the wrong key", provision: "Exchange · issuing a key" };
+  $("seq-title").textContent = titles[w.name] || "Exchange";
+  $("lanes").innerHTML = `<div class="${att ? "att" : ""}">${att ? "Attacker" : "Network"}</div><div>Device</div><div>SIM</div>`;
+  const SRC = { network: att ? "attacker" : "network", device: "to the chip now", sim: "from the chip" };
+  const key = w.name + ":" + S.wi + ":" + w.sent, fresh = key !== S.animKey;  // animate only a new step
+  S.animKey = key;
+  $("seq").innerHTML = w.steps.map((s, k) => {
+    const future = k > S.wi, cur = k === S.wi;
+    const vals = cur && s.values.length ? `<div class="vals">${s.values.map(v => `<span>${esc(v.label)}</span><span title="${esc(v.full)}">${esc(v.value)}</span>`).join("")}</div>` : "";
+    return `<div class="st ${future ? "future" : s.state} ${cur ? "cur" : ""}" data-ref="${s.ref ?? ""}">
+      <div class="txt"><span class="num">${String(k + 1).padStart(2, "0")}</span><div>
+        <span class="ttl">${esc(s.title)}</span><span class="tag">${esc(SRC[s.source] || s.source)}</span>
+        ${cur || !future ? `<div class="why">${esc(s.sentence)}</div>` : ""}${vals}</div></div>
+      ${arrowSvg(future ? null : s.arrow, att, cur && fresh, cur ? 64 : 46)}</div>`;
+  }).join("");
+  document.querySelectorAll(".st").forEach(el => { el.onmouseenter = () => highlight(+el.dataset.ref || null); el.onmouseleave = () => highlight(null); });
+  $("pos").textContent = `step ${S.wi + 1} / ${w.steps.length}`;
+  $("back").disabled = S.wi === 0; $("next").disabled = S.wi >= w.steps.length - 1;
+  const r = w.result, end = S.wi === w.steps.length - 1;
+  $("outcome").innerHTML = r && end ? `<div class="outcome ${r.tone}"><b>${{ ok: "PASS", blocked: "REFUSED", fail: "UNEXPECTED" }[r.tone]}</b><span>${esc(r.text)}<small>${esc(r.detail)}</small></span></div>` : "";
+}
+
+// ---------------------------------------------------------------- protocol trace
+function renderTrace() {
+  const w = S.wire || [];
+  $("trace-n").textContent = w.length ? `${w.length} lines` : "";
+  if (!w.length) return;
+  const el = $("trace"), atBottom = el.parentElement.scrollHeight - el.parentElement.scrollTop - el.parentElement.clientHeight < 40;
+  el.innerHTML = w.map(x => {
+    const bad = x.dir === "<" && /^R 98|^ERR/.test(x.text);
+    return `<div class="tr ${x.dir === "<" ? "rx" : "tx"} ${bad ? "bad" : ""} ${S.hl === x.n ? "hl" : ""}" data-n="${x.n}">
+      <span class="tm">${clock(x.t)}</span><span class="dir">${x.dir === ">" ? "TX" : "RX"}</span>
+      <span class="raw" title="${esc(x.text)}">${esc(x.text)}</span><span class="rtt">${x.rtt != null ? x.rtt.toFixed(0) + " ms" : ""}</span>
+      <span class="dec">${esc(x.decode)}</span></div>`;
+  }).join("");
+  if (atBottom) el.parentElement.scrollTop = el.parentElement.scrollHeight;
+}
+function highlight(n) {
+  S.hl = n || null;
+  document.querySelectorAll(".tr").forEach(el => el.classList.toggle("hl", +el.dataset.n === S.hl));
+  const t = S.hl && document.querySelector(`.tr[data-n="${S.hl}"]`);
+  if (t) t.scrollIntoView({ block: "nearest", behavior: "smooth" });
+}
+
+// ---------------------------------------------------------------- certificate
+function certHtml(c, imsi) {
+  if (!c) return "";
+  const ok = c.result.startsWith("PASSED");
+  const rows = c.checks.map(k => `<tr><td>${esc(k.label)}</td><td class="m">${esc(k.expected)}</td><td class="m">${esc(k.evidence)}</td>
+      <td><span class="verdict ${k.passed ? "pass" : "fail"}">${k.passed ? "PASS" : "FAIL"}</span></td></tr>`).join("");
+  return `<div class="cert">
+    ${c.simulated ? `<div class="stamp">SIMULATED · NOT HARDWARE</div>` : ""}
+    <div class="top"><div><div class="cap">Acceptance test certificate · ${esc(imsi)}</div><h2>${esc(c.sim.label)}</h2></div>
+      <span class="res ${ok ? "ok" : "bad"}">${esc(c.result)}</span></div>
+    <div class="grid">
+      <div><span class="cap">IMSI</span><span class="v">${esc(imsiFmt(c.sim.imsi))}</span></div>
+      <div><span class="cap">ICCID</span><span class="v">${esc(c.sim.iccid)}</span></div>
+      <div><span class="cap">Key fingerprint (KCV)</span><span class="v">${esc(c.sim.fp)}</span></div>
+      <div><span class="cap">Key origin</span><span class="v">${esc(c.sim.origin)}</span></div>
+      <div><span class="cap">SIM's own counts</span><span class="v">${esc(c.chip_counts)}</span></div>
+      <div><span class="cap">SIM's own screen</span><span class="v">${esc((c.chip_screen || "").replace(/^SCREEN \w+ /, ""))}</span></div>
+    </div>
+    <table class="checks"><thead><tr><th>Check</th><th>Expected</th><th>Evidence: the SIM's reply</th><th>Result</th></tr></thead><tbody>${rows}</tbody></table>
+    <div class="cap" style="margin-top:6px">What this test does not prove</div><ul>${c.limits.map(l => `<li>${esc(l)}</li>`).join("")}</ul>
+    <p class="foot">Tested ${esc(c.date)} · station rev ${esc(c.station_rev)} · link ${esc(c.port)} · Milenage per 3GPP TS 35.206, matching TS 35.208 Test Set 1 on this chip's AES engine.</p>
+  </div>`;
+}
+function renderCertBox() {
+  const v = S.station && S.station.verify, sim = S.station && S.station.sim;
+  const row = sim && S.station.rows.find(r => r.imsi === sim.imsi);
+  const show = v && v.done && row && row.certificate && (S.sel ?? Math.min(stage(), 3)) === 3;
+  $("certbox").innerHTML = show ? certHtml(row.certificate, row.imsi) + `<div class="row" style="margin-top:12px"><button class="btn ghost" onclick="window.print()">Print certificate <kbd>P</kbd></button></div>` : "";
+}
+
+// ---------------------------------------------------------------- subscribers
+function renderSubs() {
+  const rows = (S.station && S.station.rows) || [];
+  $("reg").innerHTML = rows.length ? rows.map(r => `<tr class="${r.status}">
+      <td>${esc(r.label)}</td><td class="m">${esc(imsiFmt(r.imsi))}</td><td class="m">${esc(r.fp)}</td><td class="m">${esc(r.issued)}</td>
+      <td><span class="verdict ${(r.result || "").startsWith("PASSED") ? "pass" : r.result ? "fail" : ""}">${esc(r.result || "not run")}</span>${r.checked ? `<br><span class="foot">${esc(r.checked)}</span>` : ""}</td>
+      <td class="m">${esc(r.chip_counts || "")}</td><td>${esc(r.status)}</td>
+      <td class="row" style="gap:6px">${r.certificate ? `<button class="btn ghost" data-cert="${esc(r.imsi)}">Certificate</button>` : ""}
+        ${r.status === "active" ? `<button class="btn ghost" data-retire="${esc(r.imsi)}">Retire</button>` : ""}</td></tr>`).join("")
+    : `<tr><td colspan="8" class="foot">No SIMs issued yet. On the Bench: Detect, Issue key, Register, Verify.</td></tr>`;
+  document.querySelectorAll("[data-cert]").forEach(b => b.onclick = () => openCert(b.dataset.cert));
+  document.querySelectorAll("[data-retire]").forEach(b => b.onclick = () => run(() => post("/api/station/retire/" + b.dataset.retire)));
+}
+function openCert(imsi) {
+  const r = S.station.rows.find(x => x.imsi === imsi); if (!r) return;
+  const o = $("overlay");
+  o.innerHTML = `<div>${certHtml(r.certificate, r.imsi)}<div class="row" style="margin-top:12px"><button class="btn" onclick="window.print()">Print <kbd>P</kbd></button><button class="btn ghost" id="close">Close <kbd>Esc</kbd></button></div></div>`;
+  o.hidden = false; $("close").onclick = closeOverlay;
+}
+function closeOverlay() { $("overlay").hidden = true; $("overlay").innerHTML = ""; }
+function openHelp() {
+  const o = $("overlay");
+  o.innerHTML = `<div class="help"><div class="cap">Keyboard</div><table>
+    <tr><td><kbd>D</kbd> <kbd>I</kbd> <kbd>R</kbd> <kbd>V</kbd></td><td>Detect, Issue key, Register, Verify</td></tr>
+    <tr><td><kbd>→</kbd> <kbd>←</kbd></td><td>next / previous step</td></tr>
+    <tr><td><kbd>A</kbd></td><td>auto-play on / off</td></tr>
+    <tr><td><kbd>B</kbd> <kbd>S</kbd></td><td>Bench, Subscribers</td></tr>
+    <tr><td><kbd>P</kbd></td><td>print the certificate</td></tr>
+    <tr><td><kbd>Esc</kbd></td><td>close</td></tr></table>
+    <p class="foot">Every value on this page is either read from the chip or computed by the station, and says which. Hover a step or the screen to find the exact protocol line it came from.</p>
+    <button class="btn ghost" id="close">Close</button></div>`;
+  o.hidden = false; $("close").onclick = closeOverlay;
+}
+
+// ---------------------------------------------------------------- render all
+function render() {
+  renderHeader(); renderDevice(); renderRail(); renderPanel(); renderExchange(); renderTrace(); renderCertBox(); renderSubs();
+  $("benchview").hidden = S.view !== "bench"; $("subsview").hidden = S.view !== "subs";
+  document.querySelectorAll("nav button").forEach(b => b.classList.toggle("on", b.dataset.view === S.view));
+}
+
+// ---------------------------------------------------------------- actions
+async function run(fn) {
+  if (S.busy) return null;
+  S.busy = true; render();
+  try { return await fn(); } finally { S.busy = false; render(); }
+}
+async function doReconnect() { await run(async () => { await post("/api/connect"); await getState(); }); }
+async function doDetect() {
+  if (!connected()) return;
+  await run(async () => { const r = await post("/api/station/detect"); if (!r.error) { S.wt = null; S.sel = null; } });
+}
+async function doRegister() {
+  const lab = $("label"); if (!lab || stage() < 2) return;
+  await run(async () => { const r = await post("/api/station/register", { label: lab.value }); if (!r.error) S.sel = null; });
+}
+
+// the player: prepare (network side), step, send at the Delivery step, play to the end
+let timer = null;
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+async function playScenario(name) {
+  const v = await post("/api/wt/prepare/" + name);
+  if (v.error) return false;
+  S.wt = v; S.wi = 0; render();
+  while (S.wi < S.wt.steps.length - 1) {
+    if (!$("auto").checked) { await waitManual(); } else { await sleep(+$("speed").value); }
+    if (!(await stepForward())) return false;
+  }
+  await getState(); render();
   return true;
 }
-
-function wtBack() { if (wtBusy || !wt || wi === 0) return; stopAuto(); wi--; renderWt(); renderArrow(wt.steps[wi].arrow, wt.panels.network.attacker); }
-
-function stopAuto() { clearTimeout(autoTimer); autoTimer = null; }
-function scheduleAuto() {
-  stopAuto();
-  if (!$("auto").checked || !wt || wi >= wt.steps.length - 1) return;
-  autoTimer = setTimeout(async () => { if (await wtNext()) scheduleAuto(); }, +$("speed").value);
+let manualResolve = null;
+function waitManual() { return new Promise(r => { manualResolve = r; }); }
+async function stepForward() {
+  if (S.wi + 1 === S.wt.send_at && !S.wt.sent) {
+    const v = await post("/api/wt/send");
+    if (v.error) return false;
+    S.wt = v;
+  }
+  S.wi++; render();
+  return true;
 }
-
-document.querySelectorAll("[data-wt]").forEach(b => b.addEventListener("click", () => wtStart(b.dataset.wt)));
-$("next").addEventListener("click", async () => { stopAuto(); await wtNext(); if ($("auto").checked) scheduleAuto(); });
-$("back").addEventListener("click", wtBack);
-$("auto").addEventListener("change", () => $("auto").checked ? scheduleAuto() : stopAuto());
-$("speed").addEventListener("change", scheduleAuto);
-document.addEventListener("keydown", e => {
-  if ($("benchview").hidden || e.target.tagName === "SELECT" || e.target.tagName === "INPUT") return;
-  if (e.key === "ArrowRight" || e.key === " ") { e.preventDefault(); stopAuto(); wtNext(); }
-  if (e.key === "ArrowLeft") { e.preventDefault(); wtBack(); }
-});
-
-function setView(v) {
-  document.querySelectorAll("#viewseg button").forEach(b => b.classList.toggle("on", b.dataset.view === v));
-  $("benchview").hidden = $("bar").hidden = v !== "bench";
-  $("subsview").hidden = v !== "subs";
-  $("console").hidden = v !== "console";
+async function doIssue() {
+  if (stage() < 1 || !connected()) return;
+  S.sel = 1;
+  await run(async () => { await playScenario("provision"); });
+  S.sel = null; render();
 }
-document.querySelectorAll("#viewseg button").forEach(b => b.addEventListener("click", () => setView(b.dataset.view)));
-
-
-// ======================= Provisioning station =======================
-let station = null, stBusy = false;
-const STAGES = [["Detect", "read the SIM"], ["Issue key", "born in the chip"], ["Register", "subscriber number"], ["Verify", "acceptance test"]];
-
-async function post(path, body) {
-  const res = await fetch(path, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body || {}) });
-  return res.json();
-}
-
-function showStErr(msg) { $("wt-error").style.display = msg ? "block" : "none"; $("wt-error").textContent = msg || ""; }
-
-function renderStation(v) {
-  if (v) station = v;
-  const st = station, conn = lastState && lastState.connected, busy = stBusy || wtBusy;
-  if (!st) return;
-  $("line").innerHTML = STAGES.map(([t, d], i) =>
-    `<div class="${i < st.stage ? "done" : i === st.stage ? "cur" : ""}"><b>${i + 1} · ${t}</b>${i < st.stage ? "done" : d}</div>`).join("");
-  const sim = st.sim;
-  $("simcard").innerHTML = !sim ? `<div class="empty">No SIM detected yet. Plug in the Dabao and press Detect.</div>` : `
-    <dl>
-      <dt>Label</dt><dd>${esc(sim.label || "not registered")}</dd>
-      <dt>IMSI</dt><dd>${esc(imsiFmt(sim.imsi))}</dd>
-      <dt>Key</dt><dd>${esc(sim.fp)}</dd>
-      <dt>Key origin</dt><dd>${sim.key === "chip" ? "made inside the chip" : "public 3GPP test key"}</dd>
-      <dt>Station holds key</dt><dd>${sim.key_held ? "yes (memory only)" : "no"}</dd>
-      <dt>Acceptance test</dt><dd class="${(sim.result || "").startsWith("PASSED") ? "tag-ok" : sim.result ? "tag-bad" : ""}">${esc(sim.result || "not run")}</dd>
-    </dl>`;
-  const lock = (id, on) => $(id).classList.toggle("locked", !on);
-  lock("a-detect", true); lock("a-issue", st.stage >= 1); lock("a-register", st.stage >= 2); lock("a-verify", st.stage >= 3);
-  $("st-detect").disabled = busy || !conn;
-  $("st-issue").disabled = busy || !conn || st.stage < 1;
-  $("st-register").disabled = busy || !conn || st.stage < 2;
-  $("st-label").disabled = busy || st.stage < 2;
-  $("st-verify").disabled = busy || !conn || st.stage < 3;
-  $("reg-hint").textContent = sim && sim.registered ? `Registered as ${imsiFmt(sim.imsi)}. Change the label and Register again to rename.`
-    : `Gives the SIM the next subscriber number: ${imsiFmt(st.next_imsi)}.`;
-  const running = wt && wt.name;
-  $("checks").innerHTML = st.verify ? st.verify.checks.map(c => {
-    const cls = c.ok === true ? "pass" : c.ok === false ? "fail" : (running === c.name && !st.verify.done ? "run" : "");
-    const word = c.ok === true ? "PASS" : c.ok === false ? "FAIL" : cls === "run" ? "running" : "";
-    return `<li class="${cls}"><span>${esc(c.label)}</span><b>${word}</b></li>`;
-  }).join("") : "";
-  $("subs").innerHTML = st.rows.length ? st.rows.map(r => `
-    <tr class="${r.status}">
-      <td>${esc(r.label)}</td><td class="mono">${esc(imsiFmt(r.imsi))}</td><td class="mono">${esc(r.fp)}</td>
-      <td>${esc(r.issued)}</td>
-      <td class="${(r.result || "").startsWith("PASSED") ? "tag-ok" : r.result ? "tag-bad" : ""}">${esc(r.result || "not run")}${r.checked ? `<br><span class="muted">${esc(r.checked)}</span>` : ""}</td>
-      <td class="mono">${esc(r.chip_counts || "")}</td>
-      <td>${esc(r.status)}</td>
-      <td>${r.status === "active" ? `<button data-retire="${esc(r.imsi)}">Retire</button>` : ""}</td>
-    </tr>`).join("") : `<tr><td colspan="8" class="muted">No SIMs issued yet.</td></tr>`;
-  document.querySelectorAll("[data-retire]").forEach(b => b.onclick = () => stRun(() => post("/api/station/retire/" + b.dataset.retire)));
-}
-
-function imsiFmt(i) { return i && i.length === 15 ? `${i.slice(0, 3)} ${i.slice(3, 5)} ${i.slice(5)}` : (i || "—"); }
-
-async function stRun(fn) {
-  if (stBusy || wtBusy) return null;
-  stBusy = true; renderStation();
-  try {
-    const r = await fn();
-    renderWire(r.wire);
-    showStErr(r.error);
-    if (r.station) renderStation(r.station);
-    return r.error ? null : r;
-  } finally { stBusy = false; renderStation(); }
-}
-
-function waitPlayerEnd() {
-  return new Promise(resolve => {
-    const t = setInterval(() => { if (!wtBusy && wt && wi >= wt.steps.length - 1) { clearInterval(t); resolve(); } }, 200);
+async function doVerify() {
+  if (stage() < 3 || !connected()) return;
+  S.sel = 3;
+  await run(async () => {
+    const r = await post("/api/station/verify/start");
+    if (r.error) return;
+    for (const c of CHECKS) {
+      if (!(await playScenario(c))) return;
+      await sleep(900);
+    }
+    await post("/api/station/verify/finish");
   });
 }
 
-async function playScenario(name) {
-  $("auto").checked = true;  // the station plays each step at the chosen speed; untick to step by hand
-  await wtStart(name);
-  if (!wt || wt.name !== name) return false;
-  await waitPlayerEnd();
-  return true;
-}
-
-$("st-detect").addEventListener("click", async () => {
-  const r = await stRun(() => post("/api/station/detect"));
-  if (r) { wt = null; renderWt(); }
-});
-$("st-issue").addEventListener("click", async () => {
-  stBusy = true; renderStation();
-  try { await playScenario("provision"); } finally { stBusy = false; }
-  await refresh();
-});
-$("st-register").addEventListener("click", () => stRun(() => post("/api/station/register", { label: $("st-label").value })));
-$("st-verify").addEventListener("click", async () => {
-  if (!(await stRun(() => post("/api/station/verify/start")))) return;
-  stBusy = true; renderStation();
-  try {
-    for (const c of ["login", "fake", "replay", "wrongkey"]) {
-      if (!(await playScenario(c))) break;
-      await refresh();
-      await new Promise(r => setTimeout(r, 1200));
-    }
-  } finally { stBusy = false; }
-  await stRun(() => post("/api/station/verify/finish"));
+// ---------------------------------------------------------------- wiring
+document.querySelectorAll("nav button").forEach(b => b.onclick = () => { S.view = b.dataset.view; render(); });
+$("next").onclick = () => { if (manualResolve) { const r = manualResolve; manualResolve = null; r(); } else if (S.wt && !S.busy && S.wi < S.wt.steps.length - 1) { S.wi++; render(); } };
+$("back").onclick = () => { if (S.wt && S.wi > 0 && !manualResolve) { S.wi--; render(); } };
+$("auto").onchange = () => { if ($("auto").checked && manualResolve) { const r = manualResolve; manualResolve = null; r(); } };
+document.addEventListener("keydown", e => {
+  if (e.target.tagName === "INPUT" || e.target.tagName === "SELECT" || e.metaKey || e.ctrlKey) return;
+  const k = e.key.toLowerCase();
+  if (k === "escape") return closeOverlay();
+  if (!$("overlay").hidden) { if (k === "p") window.print(); return; }
+  if (k === "d") doDetect(); else if (k === "i") doIssue(); else if (k === "r") { S.sel = 2; render(); setTimeout(() => $("label") && $("label").focus(), 0); }
+  else if (k === "v") doVerify(); else if (k === "arrowright") { e.preventDefault(); $("next").click(); }
+  else if (k === "arrowleft") { e.preventDefault(); $("back").click(); } else if (k === "a") { $("auto").checked = !$("auto").checked; $("auto").onchange(); }
+  else if (k === "b") { S.view = "bench"; render(); } else if (k === "s") { S.view = "subs"; render(); }
+  else if (k === "p" && $("certbox").innerHTML) window.print(); else if (k === "?") openHelp();
 });
 
-function showError(msg) { $("error").style.display = msg ? "block" : "none"; $("error").textContent = msg || ""; }
-
-function renderResult(r) {
-  const v = $("verdict");
-  v.className = "verdict " + r.tone;
-  $("v-icon").textContent = ICON[r.tone];
-  $("v-title").textContent = r.verdict;
-  $("v-detail").textContent = r.detail;
-  if (r.steps) renderSteps(r.steps);
-  logLines.push(`<div class="h">${esc(r.title)}</div>`);
-  for (const line of r.log) {
-    const cls = /refused|blocked|failure|mismatch/i.test(line) ? "x" : /OK|matches|installed/.test(line) ? "r" : "";
-    logLines.push(`<div class="${cls}">  ${esc(line)}</div>`);
-  }
-  logLines.push(`<div class="${r.tone === "fail" ? "e" : r.tone === "ok" ? "r" : "x"}">  → ${esc(r.verdict)}</div>`);
-  logLines = logLines.slice(-300);
-  $("log").innerHTML = logLines.join("");
-  $("log").scrollTop = $("log").scrollHeight;
-}
-
-async function api(path, method = "GET") {
-  const res = await fetch(path, { method });
-  return res.json();
-}
-
-async function refresh() { renderState(await api("/api/state")); }
-
-async function run(name) {
-  const r = await api("/api/run/" + name, "POST");
-  if (r.error) { showError(r.error); return false; }
-  renderResult(r);
-  await refresh();
-  return true;
-}
-
-async function guard(fn) {
-  if (busy) return;
-  busy = true; await refresh();
-  try { await fn(); } finally { busy = false; await refresh(); }
-}
-
-document.querySelectorAll("[data-run]").forEach(b => b.addEventListener("click", () => guard(async () => {
-  if (b.dataset.run !== "all") return run(b.dataset.run);
-  for (const name of ORDER) {
-    if (!(await run(name))) break;
-    await new Promise(r => setTimeout(r, 4000));  // time to read the SIM's own screen
-  }
-})));
-$("connect").addEventListener("click", () => guard(async () => renderState(await api("/api/connect", "POST"))));
-
-api("/api/state").then(st => {
-  renderSteps(st.idle_steps);
-  if (st.last) renderResult(st.last);  // a page reload keeps the last result
-  renderState(st);
-});
-setInterval(() => { if (!busy && !wtBusy) refresh(); }, 5000);
-setView("bench");
+getState().then(render);
+setInterval(async () => { if (!S.busy) { await getState(); render(); } }, 2000);
+setInterval(() => { $("oled-age").textContent = S.screen && S.screen.state !== "NONE" ? ago(S.screen.t) : ""; $("facts-age").textContent = S.st && S.st.sim_t ? "chip values read " + ago(S.st.sim_t) : ""; }, 1000);
 </script>
 </body>
 </html>

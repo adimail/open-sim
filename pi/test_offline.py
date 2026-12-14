@@ -273,3 +273,59 @@ class TestStation(unittest.TestCase):
         again = Station(self.path)  # the list survives a restart (without keys)
         self.assertEqual(again.rows[0]["label"], "Meter 7")
         self.assertEqual(again.rows[0]["result"], "PASSED 4/4")
+
+
+class TestInstrument(unittest.TestCase):
+    """Trace decoding, screen readback, certificates and unplug detection."""
+
+    def test_decode(self):
+        from trace import decode
+        self.assertEqual(decode(">", "sim apdu 00A40004026F07"), "SELECT file 6F07 (IMSI)")
+        self.assertIn("AUTHENTICATE", decode(">", "sim apdu 0088008122" + "00" * 34))
+        self.assertIn("accepted", decode("<", "R DB08A5 9000"))
+        self.assertIn("MAC", decode("<", "R 9862"))
+        self.assertIn("already used", decode("<", "R DC0E12 9000"))
+        self.assertIn("never the key", decode("<", "PROV KI_FP 1a2b3c SEALED 00"))
+        self.assertEqual(decode("<", "SCREEN DRAWN REPLAY BLOCKED"), "on its screen now")
+
+    def test_screen_readback_follows_the_sim(self):
+        from fake_sim import FakeLink
+        link = FakeLink()
+        self.assertEqual(link.screen(), "SCREEN NONE -")
+        link.detect()
+        self.assertEqual(link.screen(), "SCREEN DRAWN SIM READY KEY 7d2ed9")
+        link.info()  # info doesn't change the screen
+        link.apdu("00A40004026F07")
+        self.assertEqual(link.screen(), "SCREEN DRAWN SIM READY KEY 7d2ed9")
+        link.screen()
+        self.assertTrue(link.screen().startswith("SCREEN DRAWN SIM READY"))  # reading doesn't change it
+
+    def test_certificate_and_unplug(self):
+        import tempfile
+        from pathlib import Path
+        import dashboard
+        with tempfile.TemporaryDirectory() as d:
+            b = dashboard.Board("simulated", fake=True)
+            b.station.path = Path(d) / "s.json"
+            b.connect()
+            self.assertTrue(b.state()["connected"])
+            b.st_call(b.station.detect)
+            b.wt_prepare("provision"); b.wt_send()
+            b.st_call(b.station.register, "Meter 7")
+            b.st_call(b.station.start_verify)
+            for c in ("login", "fake", "replay", "wrongkey"):
+                b.wt_prepare(c); b.wt_send()
+            v = b.st_call(b.station.finish_verify)
+            cert = v["station"]["rows"][0]["certificate"]
+            self.assertEqual(cert["result"], "PASSED 4/4")
+            self.assertTrue(cert["simulated"])
+            self.assertEqual([c["evidence"][:6] for c in cert["checks"]], ["R DB08", "R 9862", "R DC0E", "R 9862"])
+            self.assertEqual(cert["chip_screen"], "SCREEN DRAWN TESTED OK:1 BLOCKED:3")
+            self.assertEqual(v["screen"]["text"], "TESTED OK:1 BLOCKED:3")
+            self.assertNotIn("SEALED", (Path(d) / "s.json").read_text())
+            # pull the plug: the station must say so, not keep a reassuring "connected"
+            b.fake, b.port = False, "/dev/does-not-exist"
+            st = b.state()
+            self.assertFalse(st["connected"])
+            self.assertFalse(st["port_present"])
+            self.assertIn("SIM not present", st["error"])

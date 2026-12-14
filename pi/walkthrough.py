@@ -77,11 +77,12 @@ class Walkthrough:
                 raise RuntimeError("could not record a genuine login first: " + first["verdict"])
             notes.append("A genuine login just ran, so the attacker had something to record.")
         info = parse_info(d.link.info())
-        p = dict(name=name, info=info, notes=notes, sent=None)
+        p = dict(name=name, info=info, notes=notes, sent=None, refs=dict(info=d.link.wire_n))
         if name == "provision":
             p["send_at"] = 1
         else:
             p["imsi"] = self._read_imsi()
+            p["refs"]["id"] = d.link.wire_n
             p["send_at"] = 3
             if name == "login":
                 p["issuer"], p["ch"] = d.net, d.net.challenge()
@@ -117,6 +118,7 @@ class Walkthrough:
         p, d = self.p, self.demo
         if p["name"] == "provision":
             line = d.link.provision()
+            p["refs"]["send"] = d.link.wire_n
             r = dict(line=line, old_fp=d.net.k_fp)
             try:
                 d.net = Network.from_provision(line)
@@ -140,6 +142,8 @@ class Walkthrough:
                 ch = p["ch"] = d.net.challenge()
                 data, sw = d.link.apdu(ch.apdu())
                 r["sw"] = sw
+        p["refs"]["send"] = d.link.wire_n
+        r["reply"] = next((w["text"] for w in reversed(d.link.wire) if w["dir"] == "<"), "")
         if sw == SW_OK and data[:2] == b"\xdb\x08":
             r["res"] = data[2:10].hex()
             r["res_ok"] = p["issuer"].check_res(ch, data[2:10])
@@ -155,6 +159,14 @@ class Walkthrough:
     def view(self) -> dict:
         p = self.p
         steps = self._provision_steps() if p["name"] == "provision" else self._auth_steps()
+        # which protocol-trace line each step's values came from (None = computed by the network)
+        refs = p["refs"]
+        send = refs.get("send")
+        where = {"Identity": refs.get("id"), "Current key": refs.get("info"),
+                 "Delivery": send - 1 if send else None, "Key is born": send, "Sealed for the operator": send,
+                 "Network authentication": send, "Freshness": send, "Response": send}
+        for st in steps:
+            st["ref"] = where.get(st["title"]) if st["state"] not in ("pending", "skip") else None
         return dict(name=p["name"], steps=steps, send_at=p["send_at"], sent=p["sent"] is not None,
                     result=self._result(), panels=self._panels(), notes=p["notes"])
 

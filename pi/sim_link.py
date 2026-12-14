@@ -13,7 +13,7 @@ from collections import deque
 import serial
 
 PACE_S = 0.002  # gap between characters; 2 ms is proven over 70+ long lines
-REPLY_PREFIXES = ("R ", "OK", "ERR", "IMSI ", "PROV ", "S ")
+REPLY_PREFIXES = ("R ", "OK", "ERR", "IMSI ", "PROV ", "S ", "SCREEN ")
 
 
 def default_port() -> str:
@@ -74,14 +74,17 @@ class SimLink:
         line, self._buf = self._buf.split(b"\n", 1)
         return line.decode("utf-8", "replace").strip("\r ")
 
-    def _record(self, direction: str, text: str):
+    def _record(self, direction: str, text: str, rtt_ms=None):
+        """One line of the protocol trace: wall-clock time, and for replies the measured
+        round trip (first character sent -> reply line received, including the 2 ms/char pacing)."""
         self.wire_n += 1
-        self.wire.append(dict(n=self.wire_n, dir=direction, text=text))
+        self.wire.append(dict(n=self.wire_n, dir=direction, text=text, t=round(time.time() * 1000), rtt=rtt_ms))
 
     def command(self, line: str) -> str:
         """Send one command, return the one reply line (ignores echo and log lines)."""
         self._buf = b""
         self._record(">", line)
+        t0 = time.perf_counter()
         self._send(line)
         deadline = time.time() + self.timeout
         while True:
@@ -89,7 +92,7 @@ class SimLink:
             if got is None:
                 raise SimError(f"no reply to {line!r} within {self.timeout}s (frozen? press RESET)")
             if got.startswith(REPLY_PREFIXES):
-                self._record("<", got)
+                self._record("<", got, round((time.perf_counter() - t0) * 1000, 1))
                 return got
 
     # ---- protocol ----
@@ -112,6 +115,10 @@ class SimLink:
 
     def set_imsi(self, imsi: str) -> str:
         return self.command("sim imsi " + imsi)
+
+    def screen(self) -> str:
+        """'SCREEN <DRAWN|NOPANEL|NONE> <text>': what the SIM last put on its own OLED."""
+        return self.command("sim screen")
 
     def summary(self) -> str:
         """'S OK <n> MAC <n> REPLAY <n>': the SIM's own counts since its current key."""

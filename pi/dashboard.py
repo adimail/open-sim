@@ -7,6 +7,8 @@ Then open http://<pi-ip>:5000 in the laptop's browser.
 The secret key never appears here: only its fingerprint.
 """
 import argparse
+import os
+import subprocess
 import threading
 import time
 from pathlib import Path
@@ -19,6 +21,7 @@ from login import Demo
 from network import Network
 from sim_link import SimLink, SimError, default_port
 from station import Station, StationError
+from trace import decode
 from walkthrough import Walkthrough
 
 HERE = Path(__file__).resolve().parent
@@ -50,6 +53,9 @@ class Board:
         self.port = "simulated" if fake else port
         self.wt = None
         self.station = Station(HERE / "data" / ("subscribers-simulated.json" if fake else "subscribers.json"))
+        self.station.rev, self.station.port, self.station.simulated = code_rev(), self.port, fake
+        self.screen = None  # last `sim screen` readback: {state, text, t}
+        self.sim_t = None  # when self.sim was last read from the chip
         self.lock = threading.Lock()
         self.net = Network()  # keeps its SQN across reconnects
         self.link = None
@@ -71,6 +77,8 @@ class Board:
             self.net = Network()  # the chip rebooted and forgot its own key: follow it
         self.demo = Demo(self.link, self.net)
         self.wt = Walkthrough(self.demo)
+        self.sim_t = round(time.time() * 1000)
+        self._readback()
 
     def _close(self):
         if self.link:
@@ -136,6 +144,16 @@ class Board:
             self.last = r
             return r
 
+    def _readback(self):
+        """Ask the SIM what it put on its own screen (it decides the text; we only read it)."""
+        p = self.link.screen().split(None, 2)
+        if len(p) >= 2:
+            self.screen = dict(state=p[1], text=p[2] if len(p) > 2 and p[1] != "NONE" else "",
+                               t=round(time.time() * 1000), ref=self.link.wire_n)
+
+    def port_present(self) -> bool:
+        return self.fake or os.path.exists(self.port)
+
     # ---- walkthrough: prepare (network side), then send (to the chip, now) ----
     def _lost(self, e) -> dict:
         self._close()
@@ -152,8 +170,8 @@ class Board:
                 return self._lost(e)
             except RuntimeError as e:
                 return dict(error=str(e), wire=self.wire())
-            self.sim = dict(self.wt.p["info"])
-            return dict(v, wire=self.wire())
+            self.sim, self.sim_t = dict(self.wt.p["info"]), round(time.time() * 1000)
+            return dict(v, wire=self.wire(), screen=self.screen)
 
     def wt_send(self) -> dict:
         with self.lock:
@@ -162,6 +180,7 @@ class Board:
             first = self.wt.p["sent"] is None
             try:
                 v = self.wt.send()
+                self._readback()
             except (SimError, serial.SerialException, OSError) as e:
                 return self._lost(e)
             self.net = self.demo.net  # provision installs a new key
@@ -170,12 +189,12 @@ class Board:
                 if v["name"] == "provision" and res["tone"] == "ok":
                     self.station.after_issue(self.demo, self.net.k_fp)
                 else:
-                    self.station.record(v["name"], res["tone"])
+                    self.station.record(v["name"], res["tone"], (self.wt.p["sent"] or {}).get("reply", ""))
             if first and res and v["name"] != "provision":
                 self.stats[{"ok": "accepted", "blocked": "blocked", "fail": "failed"}[res["tone"]]] += 1
             pan = v["panels"]["sim"]
             self.sim.update(fp=pan["fp"], key="chip" if pan["origin"] == "made inside the chip" else self.sim.get("key"))
-            return dict(v, wire=self.wire())
+            return dict(v, wire=self.wire(), screen=self.screen, station=self.station.view(self.demo))
 
     # ---- provisioning station ----
     def st_call(self, fn, *args) -> dict:
@@ -184,20 +203,30 @@ class Board:
                 return dict(error=self.error or "Not connected. Click Reconnect.", wire=[])
             try:
                 v = fn(self.demo, *args)
+                self._readback()
             except StationError as e:
                 return dict(error=str(e), wire=self.wire(), station=self.station.view(self.demo))
             except (SimError, serial.SerialException, OSError) as e:
                 return self._lost(e)
             self.net = self.demo.net
             if self.station.sim:
-                self.sim = dict(self.station.sim)
-            return dict(station=v, wire=self.wire())
+                self.sim, self.sim_t = dict(self.station.sim), round(time.time() * 1000)
+            return dict(station=v, wire=self.wire(), screen=self.screen)
 
     def wire(self) -> list:
-        return list(self.link.wire) if self.link else []
+        return [dict(w, decode=decode(w["dir"], w["text"])) for w in self.link.wire] if self.link else []
 
     def state(self) -> dict:
+        present = self.port_present()
+        if self.demo and not present and self.lock.acquire(blocking=False):
+            try:  # unplugged: say so, don't keep a reassuring "connected"
+                self._close()
+                self.error = "SIM not present: the Dabao was unplugged. Plug it back in, then Reconnect."
+                self.screen = None
+            finally:
+                self.lock.release()
         return dict(connected=self.demo is not None, port=self.port, error=self.error, simulated=self.fake,
+                    port_present=present, screen=self.screen, sim_t=self.sim_t, rev=self.station.rev,
                     station=self.station.view(self.demo),
                     wire=self.wire(),
                     sim=self.sim, stats=self.stats, net_sqn=self.net.sqn, net_fp=self.net.k_fp, idle_steps=steps(None),
@@ -210,6 +239,10 @@ def create_app(board: Board) -> Flask:
     @app.get("/")
     def index():
         return send_from_directory(HERE / "static", "index.html")
+
+    @app.get("/fonts/<path:name>")
+    def fonts(name):
+        return send_from_directory(HERE / "static" / "fonts", name, max_age=86400)
 
     @app.get("/api/state")
     def state():
@@ -256,6 +289,19 @@ def create_app(board: Board) -> Flask:
         return jsonify(board.run(name))
 
     return app
+
+
+def code_rev() -> str:
+    """Git revision of this station code, for certificates ('unknown' on a copy without git)."""
+    try:
+        out = subprocess.run(["git", "-C", str(HERE), "rev-parse", "--short", "HEAD"], capture_output=True,
+                             text=True, timeout=3)
+        rev = out.stdout.strip()
+        dirty = subprocess.run(["git", "-C", str(HERE), "status", "--porcelain", "--", "."], capture_output=True,
+                               text=True, timeout=3).stdout.strip()
+        return (rev + ("+changes" if dirty else "")) if rev else "unknown"
+    except (OSError, subprocess.SubprocessError):
+        return "unknown"
 
 
 def main():

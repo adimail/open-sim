@@ -14,8 +14,33 @@ from sim_link import SimLink
 EF = {0x2FE2: bytes.fromhex("981000000000000000F1"), 0x6F07: bytes.fromhex("080910100000000010")}
 
 
+def screen_message(args: str, reply: str):
+    """Same rule as usim::screen_message on the chip: the OLED text from the SIM's own reply."""
+    p = reply.split()
+    field = lambda k: p[p.index(k) + 1] if k in p[:-1] else None
+    sub = (args.split() or [""])[0]
+    if reply.startswith("PROV "):
+        return f"NEW KEY {field('KI_FP')} MADE IN CHIP"
+    if reply.startswith("R DB08"):
+        return "LOGIN OK network verified"
+    if reply == "R 9862":
+        return "FAKE NETWORK BLOCKED"
+    if reply.startswith("R DC0E"):
+        return "REPLAY BLOCKED"
+    if sub == "detect" and reply.startswith("IMSI "):
+        return f"SIM READY KEY {field('KI_FP')}"
+    if sub == "imsi" and reply == "OK":
+        return f"IMSI SET {args.split()[1][-10:]}"
+    if sub == "test-key" and reply == "OK":
+        return "TEST KEY ACTIVE"
+    if sub == "summary" and reply.startswith("S "):
+        return f"TESTED OK:{field('OK')} BLOCKED:{int(field('MAC')) + int(field('REPLAY'))}"
+    return None
+
+
 class FakeSim:
     def __init__(self):
+        self.screen = None
         self.use_key(TEST_K, "test")
 
     def use_key(self, k: bytes, src: str):
@@ -26,6 +51,15 @@ class FakeSim:
             self.imsi, self.ef_imsi = "001010000000001", EF[0x6F07]
 
     def handle(self, line: str) -> str:
+        if line.strip() == "sim screen":
+            return f"SCREEN DRAWN {self.screen}" if self.screen else "SCREEN NONE -"
+        reply = self._handle(line)
+        msg = screen_message(line.split(None, 1)[1] if " " in line else "", reply)
+        if msg:
+            self.screen = msg
+        return reply
+
+    def _handle(self, line: str) -> str:
         parts = line.split(None, 2)
         if len(parts) < 2 or parts[0] != "sim":
             return "ERR unknown"
@@ -113,7 +147,9 @@ class FakeLink(SimLink):
         pass
 
     def command(self, line: str) -> str:
+        import time
         self._record(">", line)
+        t0 = time.perf_counter()
         reply = self.sim.handle(line)
-        self._record("<", reply)
+        self._record("<", reply, round((time.perf_counter() - t0) * 1000, 1))
         return reply

@@ -22,6 +22,14 @@ from walkthrough import parse_info
 MCC_MNC = "00101"  # the official test network: country 001, network 01
 CHECKS = ("login", "fake", "replay", "wrongkey")
 EXPECT = {"login": "ok", "fake": "blocked", "replay": "blocked", "wrongkey": "blocked"}
+EXPECT_REPLY = {"login": "accepted · DB 08 …", "fake": "refused · 98 62", "replay": "refused · DC 0E …",
+                "wrongkey": "refused · 98 62"}
+LIMITS = [
+    "The key is RAM-only: a reboot wipes it, and nothing is stored in the key store or ReRAM.",
+    "The link is USB serial carrying the same APDUs a phone sends, not the ISO 7816 SIM contacts.",
+    "The transport key that seals new keys is a public demo value.",
+    "This is a developer-mode board, not a certified SIM; side channels were not evaluated.",
+]
 CHECK_LABEL = {"login": "Genuine login accepted", "fake": "Fake base station refused",
                "replay": "Replayed challenge refused", "wrongkey": "Wrong-key network refused"}
 
@@ -41,6 +49,10 @@ class Station:
         self.sim = None  # last detected SIM: imsi, fp, key, sqn
         self.verify = None  # acceptance test in progress: {check: tone}, or None
         self.verify_done = False
+        self.evidence = {}  # {check: the chip's exact reply}
+        self.rev = "unknown"  # station code revision (git), set by the dashboard
+        self.port = ""
+        self.simulated = False
 
     # ---------------------------------------------------------------- storage (no keys)
     def _save(self):
@@ -104,13 +116,14 @@ class Station:
             raise StationError("Register this SIM before verifying it.")
         if demo.net.k_fp != sim["fp"]:
             raise StationError("The station doesn't hold this SIM's key (was it restarted?). Issue a new key.")
-        self.verify, self.verify_done = {}, False
+        self.verify, self.verify_done, self.evidence = {}, False, {}
         return self.view(demo)
 
-    def record(self, name: str, tone: str):
+    def record(self, name: str, tone: str, reply: str = ""):
         """Called after each acceptance check reached the chip (from the walkthrough send)."""
         if self.verify is not None and not self.verify_done and name in CHECKS:
             self.verify[name] = tone
+            self.evidence[name] = reply if len(reply) <= 40 else reply[:34] + " … " + reply[-4:]
 
     def finish_verify(self, demo) -> dict:
         if self.verify is None or self.sim is None:
@@ -118,11 +131,20 @@ class Station:
         res = self.verify
         passed = sum(res.get(c) == EXPECT[c] for c in CHECKS)
         counts = demo.link.summary()  # the SIM's own counts; it also shows them on its screen
+        screen = demo.link.screen()  # and read back what it put there
         self.verify_done = True
         r = self.row(self.sim["imsi"])
+        result = f"{'PASSED' if passed == len(CHECKS) else 'FAILED'} {passed}/{len(CHECKS)}"
         if r:
-            r.update(result=f"{'PASSED' if passed == len(CHECKS) else 'FAILED'} {passed}/{len(CHECKS)}",
-                     checked=now(), chip_counts=counts)
+            r.update(result=result, checked=now(), chip_counts=counts, certificate=dict(
+                result=result, date=time.strftime("%Y-%m-%d %H:%M:%S %Z"), station_rev=self.rev,
+                port=self.port, simulated=self.simulated,
+                sim=dict(label=r["label"], imsi=r["imsi"], iccid="8901000000000000001F", fp=r["fp"],
+                         origin="made inside the chip (TRNG)"),
+                checks=[dict(name=c, label=CHECK_LABEL[c], expected=EXPECT_REPLY[c],
+                             evidence=self.evidence.get(c, "not run"), passed=res.get(c) == EXPECT[c])
+                        for c in CHECKS],
+                chip_counts=counts, chip_screen=screen, limits=LIMITS))
             self._save()
         return self.view(demo)
 
