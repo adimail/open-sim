@@ -94,7 +94,9 @@ jobs:
 
       - name: Package apps.uf2
         run: |
-          xous-app-uf2 --elf target/riscv32imac-unknown-xous-elf/release/baochip
+          # two programs: the shell, and the vault process that holds the SIM's key
+          xous-app-uf2 --elf target/riscv32imac-unknown-xous-elf/release/baochip \
+                       --elf target/riscv32imac-unknown-xous-elf/release/sim-vault
           test -f apps.uf2 || { echo "::error::apps.uf2 was not created"; exit 1; }
           sha256sum apps.uf2 > apps.uf2.sha256
           cat apps.uf2.sha256

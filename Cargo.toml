@@ -3,6 +3,17 @@ name = "baochip"
 version = "0.1.0"
 edition = "2021"
 
+# Two programs in one apps.uf2: the shell (src/main.rs) and the vault, its own process
+# holding the SIM's key (src/bin/sim-vault). Package both: tools/build-apps.sh
+[[bin]]
+name = "sim-vault"
+path = "src/bin/sim-vault/main.rs"
+required-features = ["board-dabao"]
+
+[[bin]]
+name = "baochip"
+path = "src/main.rs"
+
 [dependencies]
 utralib = { version = "0.1.27", optional = true, default-features = false }
 xous-names = { package = "xous-api-names", version = "0.9.71" }

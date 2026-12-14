@@ -70,10 +70,12 @@ Rust (rustup), `xcode-select --install`, VS Code + Baochip extension. See `docs/
 | `src/cmds/sim_cmd/keys.rs`     | Key fingerprint (KCV) and sealing a chip-made key for the operator                                                                                                        |
 | `src/cmds/sim_cmd/persist.rs`  | What survives power-off: 2 keystore app slots (1000 head, 1001 wrapped key). Never the plain key |
 | `src/cmds/sim_cmd/usim.rs`     | SIM files, APDUs, AUTHENTICATE, text protocol, OLED messages                                                                                                              |
-| `src/cmds/sim_cmd.rs`          | `sim` command, OLED verdict                                                                                                                                               |
+| `src/cmds/sim_cmd.rs`          | Shell side of `sim`: forwards each line to the vault process, draws the SIM's verdict on the OLED                                                                         |
+| `src/bin/sim-vault/main.rs`    | The vault: its own Xous process holding the key (TRNG, keystore). Logic in `vault.rs`; shell talks to it via `vault_api.rs` (one lent page per command, one connection only) |
+| `src/cmds/sim_cmd/screen.rs`   | OLED text built from the SIM's own reply                                                                                                                                  |
 | `src/cmds/trng_cmd/simkey.rs`  | `trng key` helpers                                                                                                                                                        |
 | `src/cmds/oled.rs`, `say.rs`   | team's SSD1306 driver, `say <text>`                                                                                                                                       |
-| `host-tests/`                  | laptop tests: compiles the chip's pure modules directly (`#[path]`). `cargo test` → 31/31                                                                                 |
+| `host-tests/`                  | laptop tests: compiles the chip's pure modules directly (`#[path]`). `cargo test` → 41/41                                                                                 |
 | `pi/`                          | `pyproject.toml` (uv: `uv sync`, `uv run …`), `network.py`, `milenage.py`, `sim_link.py`, `login.py`, `glassbox.py`, `station.py` (provisioning bench: detect, issue, register, verify; subscriber list in `pi/data/`, no keys), `walkthrough.py` (step player), `fake_sim.py` (simulated SIM, `dashboard.py --fake`, dev only), `dashboard.py`, `templates/` (Jinja page, one partial per panel), `static/` (`css/bench.css`, `js/bench.js`, fonts), `trace.py` (plain-English protocol decode), `boot_chip.py`, `run_dashboard.sh`, `test_offline.py` (24/24) |
 | `docs/`                        | `opensim.md` premise, `dev.md` board workflow, `NEXT-STEPS.md` the plan                                                                                                   |
 
@@ -81,8 +83,7 @@ Rust (rustup), `xcode-select --install`, VS Code + Baochip extension. See `docs/
 
 ## 8. Build → flash → test
 
-- **Build** (repo root): Baochip sidebar → Build, or
-  `cargo build --release --target riscv32imac-unknown-xous-elf -p baochip --features board-dabao --features bao1x --features utralib/bao1x`, then `xous-app-uf2 --elf target/riscv32imac-unknown-xous-elf/release/baochip`.
+- **Build** (repo root): `bash tools/build-apps.sh` (Mac/Linux/Pi) or `powershell -ExecutionPolicy Bypass -File tools\build-apps.ps1` (Windows). It builds **two programs** and packs both into `apps.uf2`: `baochip` (the shell) and `sim-vault` (the SIM, in its own process, holding the key). The Baochip sidebar's Build packs only the shell: then every `sim` command answers `ERR no vault process`.
 - **Flash:** board in bootloader mode (RESET, or PROG + plug in) → copy **only `apps.uf2`** to the BAOCHIP drive → `boot`.
 - **Chip checks** (Monitor, run-mode port):
 
@@ -106,7 +107,7 @@ Rust (rustup), `xcode-select --install`, VS Code + Baochip extension. See `docs/
 
 ## 10. What's next
 
-`PROGRESS.md` "Left" is the single to-do list. Specs for each item are in `UPGRADE.md`. **Next: the Walkthrough view** (#1–#3: guided steps, wire strip, unplug detection), then `sim trace`, MMU key isolation, SIM profiles. Video and submission come after the code freeze. Update `PROGRESS.md` after every item.
+`PROGRESS.md` "Left" is the single to-do list. Specs for each item are in `UPGRADE.md`. Walkthrough, wire strip, unplug detection, `sim trace` and MMU key isolation are done. Video and submission come after the code freeze. Update `PROGRESS.md` after every item.
 
 ## 11. Useful links
 

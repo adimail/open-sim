@@ -84,7 +84,11 @@ In the **Baochip sidebar** → **Setup**:
 5. The **run mode** port is set in 3.4, once the app is running.
 
 ### 3.3 Build
-Baochip sidebar → **Build**. Say **Yes** to its prompts. The first build is slow (10+ min): it downloads the **Xous toolchain** (the compiler for the board's operating system).
+Baochip sidebar → **Build** once (it installs the toolchain). Say **Yes** to its prompts. Then build the real image, which holds **two programs** (the console, and the vault process that holds the SIM's key):
+- Mac / Linux: `bash tools/build-apps.sh`
+- Windows: `powershell -ExecutionPolicy Bypass -File tools\build-apps.ps1`
+
+The sidebar's Build alone packs only the console: the SIM then answers `ERR no vault process`. The first build is slow (10+ min): it downloads the **Xous toolchain** (the compiler for the board's operating system).
 
 **If it says "Failed to install Xous target: aborted"** (the download broke), install it by hand:
 1. `rustc --version` → note the version, e.g. `1.100.1`.

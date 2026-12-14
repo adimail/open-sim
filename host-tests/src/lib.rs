@@ -13,5 +13,14 @@ pub mod milenage;
 #[path = "../../src/cmds/sim_cmd/persist.rs"]
 pub mod persist;
 
+#[path = "../../src/cmds/sim_cmd/screen.rs"]
+pub mod screen;
+
+#[path = "../../src/cmds/sim_cmd/vault_api.rs"]
+pub mod vault_api;
+
 #[path = "../../src/cmds/sim_cmd/usim.rs"]
 pub mod usim;
+
+#[path = "../../src/cmds/sim_cmd/vault.rs"]
+pub mod vault;

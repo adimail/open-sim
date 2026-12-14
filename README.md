@@ -97,7 +97,9 @@ The dashboard also shows **"Inside the SIM"**: the five steps of each authentica
 - `keys.rs`: key check value (fingerprint) and sealing of a new key for the operator.
 - `persist.rs`: what the SIM keeps through power-off (two 32-byte keystore app slots: IMSI + replay counter, and the wrapped key).
 - `usim.rs`: a small USIM: read-only files (MF `3F00`, EF_ICCID `2FE2`, EF_IMSI `6F07`), APDUs SELECT `A4` / READ BINARY `B0` / AUTHENTICATE `88`, MAC check, SQN replay check, AUTS resync.
-- `sim_cmd.rs`: the `sim` console command, and the verdict on the OLED (`oled.rs`, SSD1306 128×64 on I2C, PB11/PB12).
+- `sim_cmd.rs`: the shell side of the `sim` command: it forwards each line to the vault process and draws the verdict on the OLED (`oled.rs`, SSD1306 128×64 on I2C, PB11/PB12).
+- `src/bin/sim-vault/`: the vault, the SIM's own Xous process. `vault.rs` (its logic, host-tested), `vault_api.rs` (one lent page per command).
+- Build both into one `apps.uf2`: `bash tools/build-apps.sh` (Windows: `tools\build-apps.ps1`).
 - `sim_cmd.rs` also runs `sim provision`: 128 bits from the chip's hardware TRNG become the SIM's new key.
 
 **On the Pi** (`pi/`, Python):
@@ -110,7 +112,7 @@ The dashboard also shows **"Inside the SIM"**: the five steps of each authentica
 
 | Send | Reply |
 |---|---|
-| `sim info` | `IMSI 001010000000001 KI_FP 7d2ed9 SQN 000000000003 KEY test` (`KEY chip` after `sim provision`) |
+| `sim info` | `IMSI 001010000000001 KI_FP 7d2ed9 SQN 000000000003 KEY test SAVED no VAULT 2 SHELL 1` (`KEY chip` after `sim provision`; `VAULT`/`SHELL` are the process IDs holding the key and running the console) |
 | `sim apdu <hex>` | `R <data> <SW>` or `R <SW>` (uppercase hex) |
 | `sim reset-sqn` | `OK` |
 | `sim provision` | `PROV KI_FP <6 hex> SEALED <32 hex>`: new key from the TRNG, sealed for the operator |
@@ -145,7 +147,7 @@ A SIM's whole job is to guard one secret. On a commercial SIM you trust the vend
 | TRNG | Every new SIM key (`sim provision`) | ✅ code done, host-tested; on-board check pending |
 | Xous OS (Rust, MMU) | The SIM runs as a Rust app on an open microkernel | ✅ on the board |
 | I2C + OLED | The SIM's own verdict screen: the Pi can't fake what it says | ✅ on the board |
-| MMU key isolation | Ki and Milenage in their own Xous server, so the shell never sees the key | ⏭ next |
+| MMU key isolation | The SIM runs in its own Xous process (`sim-vault`): key, Milenage, new keys from the TRNG, saved slots. The shell only lends it a page per command and never holds the key; the vault accepts a single connection. `sim info` names both process IDs | ✅ code done, host-tested; on-board check pending |
 | ReRAM + keystore | Keep the key, IMSI and anti-replay counter through power-off; the key is stored only wrapped (AES key wrap under a key derived from the chip's root secret) | ✅ code done, host-tested; on-board check pending |
 | BIO | The real ISO 7816 SIM wire in place of USB | ⏭ stretch |
 
@@ -167,8 +169,8 @@ Both implementations (chip Rust and Pi Python) reproduce **3GPP TS 35.208 Test S
 | f5 (AK) / f5\* (AK\*) | `aa689c648370` / `451e8beca43b` |
 
 - **On the real chip** with its hardware AES, this challenge returns exactly `DB08 A54211D5E3BA50BF 10 B40BA9A3…F8CB 10 F769BCD7…3441`.
-- **Laptop tests:** `cd host-tests && cargo test`: 31/31 (the chip's own source files, compiled for the laptop), including the full key lifecycle and the station commands.
-- **Python tests:** `cd pi && uv run python -m unittest test_offline`: 38/38, including "Python AUTN = Rust AUTN", unsealing a chip-made key and the whole provisioning bench.
+- **Laptop tests:** `cd host-tests && cargo test`: 41/41 (the chip's own source files, compiled for the laptop), including the full key lifecycle and the station commands.
+- **Python tests:** `cd pi && uv run python -m unittest test_offline`: 39/39, including "Python AUTN = Rust AUTN", unsealing a chip-made key and the whole provisioning bench.
 - **Stress:** 10 rounds of login + replay + fake on the chip, all correct, 30 OLED updates.
 
 ---
@@ -208,7 +210,7 @@ Everything in `pi/` also runs on a laptop: `python login.py --port COM8 all` (Wi
 - **Demo transport key.** The key that seals a new SIM key (`OpenSIM-demo-KT1`) is public in this repo, so here it protects nothing. A real operator would load its own transport key into the chip's key store, or use a key exchange.
 - **Saved in app slots, not hardware key slots.** The key survives power-off in two of the keystore's application slots in RRAM, wrapped by the chip. On a developer-mode board the chip's root secret is not locked down, so this protects less than on a sealed chip. One-way counters are never written. Session counts (accepted, refused) start again at 0 after power-off.
 - **One board.** Every "new SIM" on the bench is the same Dabao, retired and issued again.
-- **One process.** Today the key lives in the shell app's process. Moving it into its own Xous server (MMU isolation) is the next step.
+- **Two processes, one CPU.** The key is in its own process, kept apart by the MMU. That protects it from the other software on the chip; it does not protect against physical attacks on the chip, and the kernel can still see every process.
 - **USB, not the SIM wire.** The Pi talks to the SIM over USB serial with the **same APDUs** a phone sends over the ISO 7816 contacts. Driving the real SIM wire with the chip's BIO pin-processors is the next step.
 - **The demo network knows the key.** Like a real operator's authentication centre, the Pi holds a copy of K to build challenges. In real life that copy lives in the operator's data centre, not in the phone.
 - **USB console pacing.** The Xous USB console at this revision freezes if long lines arrive in one burst, so `sim_link.py` sends one character every 2 ms.

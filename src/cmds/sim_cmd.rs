@@ -1,17 +1,23 @@
-//! `sim` console command: the Open SIM. All logic is in the pure modules below
-//! (host-tested in D:\Dabao\host-tests); this file only connects them to the shell
-//! and to the SIM's own OLED screen.
+//! `sim` console command: the shell's side of the Open SIM.
+//!
+//! The SIM itself (its key, Milenage, new keys from the TRNG, the saved slots) runs in a
+//! separate Xous process, the vault (src/bin/sim-vault). Each process has its own MMU-
+//! enforced address space, so the key never exists in this one. This file only forwards
+//! each `sim …` line to the vault, and shows the SIM's verdict on its own OLED.
 
-mod keys;
-mod milenage;
-mod persist;
-mod usim;
+mod screen;
+mod vault_api;
+
+use std::time::Duration;
 
 use super::oled::Oled;
 use crate::{CommonEnv, ShellCmdApi};
 
 pub struct SimCmd {
-    usim: usim::Usim,
+    /// Connection to the vault process. The vault accepts only one: ours.
+    vault: Option<xous::CID>,
+    /// One page, lent to the vault for each command (arguments in, reply out).
+    page: Option<xous::MemoryRange>,
     /// Opened once and reused: every `Oled::new()` opens a new I2C server
     /// connection that is never closed, and repeated opens froze the console.
     oled: Option<Oled>,
@@ -19,27 +25,68 @@ pub struct SimCmd {
     /// What the SIM last chose to show, and whether the panel acknowledged it (`sim screen`).
     last_screen: Option<String>,
     screen_drawn: bool,
-    /// The keystore: app slots in on-chip RRAM, and wrapping under the chip's root secret.
-    /// Connected on the first command (not at shell start-up), then reused.
-    #[cfg(feature = "board-dabao")]
-    store: Option<keystore::Keystore>,
-    loaded: bool,
-    /// Whether the current chip-made key is saved and will survive power-off.
-    saved: bool,
 }
 
 impl SimCmd {
-    pub fn new() -> Self { SimCmd {
-            usim: usim::Usim::new_test_set_1(),
-            oled: None,
-            oled_tried: false,
-            last_screen: None,
-            screen_drawn: false,
-            #[cfg(feature = "board-dabao")]
-            store: None,
-            loaded: false,
-            saved: false,
-        } }
+    pub fn new() -> Self {
+        let mut s = SimCmd { vault: None, page: None, oled: None, oled_tried: false, last_screen: None, screen_drawn: false };
+        // Connect at start-up, so the shell takes the vault's single connection first.
+        s.connect(Duration::from_secs(3));
+        s
+    }
+
+    /// Find the vault on the name server, retrying for up to `wait` (it starts in parallel).
+    fn connect(&mut self, wait: Duration) -> bool {
+        if self.vault.is_some() {
+            return true;
+        }
+        let Ok(xns) = xous_names::XousNames::new() else { return false };
+        let step = Duration::from_millis(100);
+        let mut waited = Duration::ZERO;
+        loop {
+            if let Ok(cid) = xns.request_connection(vault_api::SERVER_NAME) {
+                self.vault = Some(cid);
+                log::info!("sim: connected to the vault");
+                return true;
+            }
+            if waited >= wait {
+                log::warn!("sim: no vault process (flash the apps.uf2 that contains sim-vault)");
+                return false;
+            }
+            std::thread::sleep(step);
+            waited += step;
+        }
+    }
+
+    /// Send one `sim …` line to the vault and return its one-line reply.
+    fn ask_vault(&mut self, args: &str) -> String {
+        if !self.connect(Duration::from_millis(500)) {
+            return "ERR no vault process".to_string();
+        }
+        if self.page.is_none() {
+            match xous::map_memory(None, None, vault_api::PAGE, xous::MemoryFlags::R | xous::MemoryFlags::W) {
+                Ok(p) => self.page = Some(p),
+                Err(e) => {
+                    log::error!("sim: no memory for the vault page: {:?}", e);
+                    return "ERR no memory".to_string();
+                }
+            }
+        }
+        let cid = self.vault.unwrap();
+        let mut page = self.page.unwrap();
+        let buf = unsafe { page.as_slice_mut::<u8>() };
+        if !vault_api::put(buf, args) {
+            return "ERR command too long".to_string();
+        }
+        let msg = xous::Message::new_lend_mut(vault_api::OP_COMMAND, page, None, None);
+        if let Err(e) = xous::send_message(cid, msg) {
+            log::error!("sim: vault did not answer: {:?}", e);
+            self.vault = None;
+            return "ERR vault did not answer".to_string();
+        }
+        let buf = unsafe { page.as_slice::<u8>() };
+        vault_api::get(buf).map(str::to_string).unwrap_or_else(|| "ERR bad reply from vault".to_string())
+    }
 
     /// Draw on the OLED. True if the panel acknowledged every byte.
     fn show(&mut self, msg: &str) -> bool {
@@ -60,132 +107,22 @@ impl SimCmd {
     }
 }
 
-/// Power-off survival: the SIM's key, IMSI and replay counter in two keystore app slots.
-/// The slot format is in `persist.rs`; the key is only ever stored wrapped by the chip.
-#[cfg(feature = "board-dabao")]
-impl SimCmd {
-    fn store(&mut self) -> &keystore::Keystore {
-        self.store.get_or_insert_with(|| {
-            let xns = xous_names::XousNames::new().unwrap();
-            keystore::Keystore::new_key(&xns, "opensim-ki")
-        })
-    }
-
-    /// Once, on the first command after boot: bring back a saved SIM, if there is one.
-    fn load(&mut self) {
-        if self.loaded {
-            return;
-        }
-        self.loaded = true;
-        let (head, key) = {
-            let ks = self.store();
-            (ks.read_app_key(persist::HEAD_SLOT), ks.read_app_key(persist::KEY_SLOT))
-        };
-        let (Ok(head), Ok(key)) = (head, key) else { return };
-        let (Some(head), Some(wrapped)) = (persist::decode_head(&head), persist::decode_key(&key)) else { return };
-        match self.store().unwrap_key(wrapped, 16) {
-            Ok(mut ki) if ki.len() == 16 => {
-                let k: [u8; 16] = ki[..].try_into().unwrap();
-                if let Some(u) = usim::Usim::restore(&k, &head.imsi, head.sqn) {
-                    self.usim = u;
-                    self.saved = true;
-                    log::info!("sim: restored saved SIM {}", head.imsi);
-                }
-                for b in ki.iter_mut() {
-                    unsafe { core::ptr::write_volatile(b, 0) };
-                }
-            }
-            _ => log::warn!("sim: saved key did not unwrap on this chip; staying on the test key"),
-        }
-    }
-
-    /// Save a newly made key (wrapped) and the SIM's identity. False if anything failed.
-    fn save_key(&mut self, ki: &[u8; 16]) -> bool {
-        let Ok(wrapped) = self.store().wrap_key(ki) else { return false };
-        let Some(slot) = persist::encode_key(&wrapped) else { return false };
-        self.store().write_app_key(persist::KEY_SLOT, &slot).is_ok() && self.save_head()
-    }
-
-    fn save_head(&mut self) -> bool {
-        let Some(head) = persist::encode_head(self.usim.imsi(), self.usim.sqn_ms()) else { return false };
-        self.store().write_app_key(persist::HEAD_SLOT, &head).is_ok()
-    }
-
-    /// Retire: wipe the header first, so a half-done wipe can never bring the key back.
-    fn wipe(&mut self) {
-        let a = self.store().write_app_key(persist::HEAD_SLOT, &persist::WIPED);
-        let b = self.store().write_app_key(persist::KEY_SLOT, &persist::WIPED);
-        if a.is_err() || b.is_err() {
-            log::warn!("sim: wiping saved slots failed");
-        }
-    }
-}
-
-#[cfg(not(feature = "board-dabao"))]
-impl SimCmd {
-    fn load(&mut self) { self.loaded = true; }
-    fn save_key(&mut self, _ki: &[u8; 16]) -> bool { false }
-    fn save_head(&mut self) -> bool { false }
-    fn wipe(&mut self) {}
-}
-
 impl<'a> ShellCmdApi<'a> for SimCmd {
     cmd_api!(sim);
 
-    fn process(&mut self, args: String, env: &mut CommonEnv) -> Result<Option<String>, xous::Error> {
-        if args.trim() == "screen" {
-            return Ok(Some(usim::screen_reply(self.last_screen.as_deref(), self.screen_drawn)));
+    fn process(&mut self, args: String, _env: &mut CommonEnv) -> Result<Option<String>, xous::Error> {
+        let args = args.trim();
+        if args == "screen" {
+            return Ok(Some(screen::screen_reply(self.last_screen.as_deref(), self.screen_drawn)));
         }
-        self.load();
-        let before = (self.usim.imsi().to_string(), self.usim.sqn_ms());
-        let reply = if args.trim() == "provision" {
-            // The key is born here, from the chip's hardware TRNG. It is saved only wrapped by the chip.
-            // Only its fingerprint and a sealed copy (for the operator) are printed.
-            let mut words = [0u32; 4];
-            match env.trng.fill_buf(&mut words) {
-                Ok(()) => {
-                    let mut ki = [0u8; 16];
-                    for (i, w) in words.iter().enumerate() {
-                        ki[i * 4..i * 4 + 4].copy_from_slice(&w.to_le_bytes());
-                    }
-                    let line = self.usim.provision(&ki);
-                    if line.starts_with("PROV ") {
-                        self.saved = self.save_key(&ki);
-                        if !self.saved {
-                            self.wipe(); // never leave an older saved key to come back at power-on
-                        }
-                    }
-                    // best-effort wipe of the stack copies (the live key is inside the AES cipher)
-                    for b in ki.iter_mut() {
-                        unsafe { core::ptr::write_volatile(b, 0) };
-                    }
-                    for w in words.iter_mut() {
-                        unsafe { core::ptr::write_volatile(w, 0) };
-                    }
-                    line
-                }
-                Err(e) => {
-                    log::error!("trng fill_buf failed: {:?}", e);
-                    "ERR trng".to_string()
-                }
-            }
-        } else {
-            let mut reply = self.usim.handle_command(&args);
-            if args.trim() == "test-key" {
-                self.wipe();
-                self.saved = false;
-            } else if self.saved && (self.usim.imsi(), self.usim.sqn_ms()) != (before.0.as_str(), before.1) {
-                // new IMSI, or an accepted login moved the replay counter: keep the copy current
-                self.saved = self.save_head();
-            }
-            if reply.starts_with("IMSI ") {
-                reply.push_str(if self.saved { " SAVED yes" } else { " SAVED no" });
-            }
-            reply
-        };
+        let mut reply = self.ask_vault(args);
+        if reply.starts_with("IMSI ") {
+            // evidence for the station: the key lives in another process than this shell
+            reply.push_str(&format!(" SHELL {}", xous::process::id()));
+        }
         // The SIM shows its own verdict, so the Pi cannot fake it.
         // No screen attached: skip silently, the reply must stay exactly one line for the Pi.
-        if let Some(msg) = usim::screen_message(&args, &reply) {
+        if let Some(msg) = screen::screen_message(args, &reply) {
             self.screen_drawn = self.show(&msg);
             self.last_screen = Some(msg);
         }

@@ -6,4 +6,5 @@ edition = "2021"
 # Host (laptop) unit tests for the pure modules of D:\Dabao\open-sim-app.
 # Same aes crate and rev as the app; on the host it uses its software AES.
 [dependencies]
+log = "0.4"
 aes = { git = "https://github.com/betrusted-io/xous-core", rev = "19bdc46729c7c8ebe8842d3573f9146632ad0a5a", default-features = false }

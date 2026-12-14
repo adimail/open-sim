@@ -93,6 +93,7 @@ function renderDevice() {
     row("Key fingerprint", sim.fp, "chip") +
     row("Key origin", sim.key === "chip" ? "made in the chip" : "public test key", "chip") +
     row("Replay counter", sim.sqn ?? "—", "chip") +
+    row("Key held in", sim.vault ? `vault process ${sim.vault} · shell is ${sim.shell || "?"}` : "—", "chip") +
     row("Survives power-off", sim.saved ? "yes · key wrapped by the chip" : sim.key === "chip" ? "no · not saved" : "—", "chip") +
     row("Station holds key", sim.key_held ? "yes · memory only" : "no", "station") +
     row("Acceptance test", sim.result || "not run", "station");

@@ -527,3 +527,16 @@ class TestSerialRead(unittest.TestCase):
         t0 = time.perf_counter()
         self.assertIsNone(l.trace())
         self.assertLess(time.perf_counter() - t0, 0.5)
+
+
+class TestVaultProcess(unittest.TestCase):
+    def test_info_names_the_processes(self):
+        from walkthrough import parse_info
+        import dashboard
+        line = "IMSI 001010000000002 KI_FP 1a2b3c SQN 000000000005 KEY chip SAVED yes VAULT 3 SHELL 2"
+        for parse in (parse_info, dashboard.parse_info):
+            d = parse(line)
+            self.assertEqual((d["vault"], d["shell"], d["saved"], d["sqn"]), ("3", "2", True, 5))
+        # older firmware: no process fields, nothing invented
+        d = parse_info("IMSI 001010000000001 KI_FP 7d2ed9 SQN 000000000000 KEY test")
+        self.assertEqual((d["vault"], d["shell"], d["saved"]), (None, None, False))

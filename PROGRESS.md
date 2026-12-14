@@ -10,13 +10,13 @@
 - SIM survives power-off: key (wrapped by the chip's keystore), IMSI and replay counter in two RRAM app slots; retire wipes them. Host-tested, firmware builds. Not yet on the board.
 - Detect is automatic: the station reads the SIM on connect, forgets it on unplug, and reconnects by itself once when it is plugged back in (5 s settle, `boot` sent once). Tested with the simulated SIM only.
 - `sim trace`: the SIM reports its own checks (MAC OK/BAD, SQN received vs highest, verdict); the station's diagram uses them and falls back to the reply on older firmware. Host-tested, firmware builds. Not yet on the board.
+- Key in its own Xous process: the vault (`sim-vault`) holds the key, Milenage, new keys and the saved slots; the shell lends it one page per command and never holds the key; one connection only. `apps.uf2` now packs two programs (`tools/build-apps.sh`). Host-tested, firmware builds. Not yet on the board.
 - README: target user, provisioning station, key lifecycle, why the Baochip-1x.
 
-Tests: host 31/31, Python 38/38 (`uv run python -m unittest test_offline`).
+Tests: host 41/41, Python 39/39 (`uv run python -m unittest test_offline`).
 
 ## Left (in order)
 1. On the board: flash `apps.uf2`, run the bench end to end (Detect, Issue, Register, Verify), check the OLED at each step; unplug and replug, check the SIM is still the same subscriber.
 2. Review the new UI in a browser; fix what looks off. Next.
-3. Key in its own Xous server (MMU isolation).
-4. SIM profiles: enterprise, iot, operator.
-5. Video, public repo, submission.
+3. SIM profiles: enterprise, iot, operator.
+4. Video, public repo, submission.

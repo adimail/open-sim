@@ -8,18 +8,22 @@
 //!   `sim provision`    -> `PROV KI_FP <kcv> SEALED <32 hex>` (the TRNG words come from sim_cmd.rs)
 //!   `sim test-key`     -> `OK` (back to the public Test Set 1 key, IMSI and counters)
 //!   `sim detect`       -> same line as `sim info`; also tells the OLED "SIM READY"
-//!   `sim imsi <15 digits>` -> `OK`: the station writes the subscriber number (RAM only)
+//!   `sim imsi <15 digits>` -> `OK`: the station writes the subscriber number
 //!   `sim summary`      -> `S OK <n> MAC <n> REPLAY <n>`: the SIM's own counts since the current key
+//!   `sim trace`        -> `T MAC OK|BAD SQN_RX <hex>|- SQN_HI <hex> RESULT ACCEPT|FAKE|REPLAY`
 //!   `sim screen`       -> `SCREEN <DRAWN|NOPANEL|NONE> <text>`: what the SIM last put on its OLED
-//!                         (handled in sim_cmd.rs, which owns the screen; formatted by `screen_reply`)
+//!                         (handled by the shell, which owns the screen; see screen.rs)
 //!   bad input          -> `ERR <reason>`
 //!
 //! At boot the key is the public 3GPP TS 35.208 Test Set 1 value. `sim provision` replaces
 //! it with a key the chip makes itself; the key leaves the chip only sealed for the operator.
-//! Nothing is stored: key and SQN live in RAM and reset on reboot. No ReRAM, keystore or counters.
+//! This runs inside the vault process (src/bin/sim-vault): the shell never holds the key.
+//! A chip-made key, the IMSI and the SQN are saved through power-off (persist.rs).
 
 use super::keys;
 use super::milenage::Milenage;
+#[allow(unused_imports)] // used by tests
+pub use super::screen::{screen_message, screen_reply};
 
 // ---- demo keys: 3GPP TS 35.208 Test Set 1 (public test values, not a real SIM) ----
 const TEST_K: [u8; 16] = [
@@ -409,57 +413,6 @@ impl Usim {
 }
 
 fn sw(code: u16) -> Vec<u8> { code.to_be_bytes().to_vec() }
-
-/// What the SIM's own OLED should say after a command, built only from what the SIM itself
-/// just did (its reply). The Pi can't choose the text. ASCII only; the big font fits
-/// 4 lines of 10 characters. None = leave the screen alone (e.g. SELECT / READ BINARY / info).
-pub fn screen_message(args: &str, reply: &str) -> Option<String> {
-    let args = args.trim();
-    let sub = args.split_whitespace().next().unwrap_or("");
-    let field = |name: &str| -> Option<&str> {
-        let mut it = reply.split_whitespace();
-        while let Some(w) = it.next() {
-            if w == name {
-                return it.next();
-            }
-        }
-        None
-    };
-    if reply.starts_with("PROV ") {
-        return Some(format!("NEW KEY {} MADE IN CHIP", field("KI_FP")?));
-    }
-    if reply.starts_with("R DB08") {
-        return Some("LOGIN OK network verified".to_string());
-    }
-    if reply == "R 9862" {
-        return Some("FAKE NETWORK BLOCKED".to_string());
-    }
-    if reply.starts_with("R DC0E") {
-        return Some("REPLAY BLOCKED".to_string());
-    }
-    match (sub, reply) {
-        ("detect", r) if r.starts_with("IMSI ") => Some(format!("SIM READY KEY {}", field("KI_FP")?)),
-        ("imsi", "OK") => {
-            let imsi = args.split_whitespace().nth(1)?;
-            Some(format!("IMSI SET {}", &imsi[imsi.len().saturating_sub(10)..]))
-        }
-        ("test-key", "OK") => Some("TEST KEY ACTIVE".to_string()),
-        ("summary", r) if r.starts_with("S ") => {
-            let blocked: u32 = field("MAC")?.parse::<u32>().ok()? + field("REPLAY")?.parse::<u32>().ok()?;
-            Some(format!("TESTED OK:{} BLOCKED:{}", field("OK")?, blocked))
-        }
-        _ => None,
-    }
-}
-
-/// Reply to `sim screen`: the text the SIM last chose for its OLED, and whether the panel
-/// acknowledged it (DRAWN) or no screen answered on I2C (NOPANEL). NONE before the first message.
-pub fn screen_reply(text: Option<&str>, drawn: bool) -> String {
-    match text {
-        None => "SCREEN NONE -".to_string(),
-        Some(t) => format!("SCREEN {} {}", if drawn { "DRAWN" } else { "NOPANEL" }, t),
-    }
-}
 
 /// `R <data> <SW>`, or `R <SW>` when there is no data.
 pub fn format_response(resp: &[u8]) -> String {

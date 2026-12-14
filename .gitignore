@@ -37,3 +37,6 @@ tools/win-bridge-result.txt
 
 # Provisioning station: subscriber list (no keys, but local to each bench)
 pi/data/
+
+# Rust binary sources (a global "bin/" ignore would otherwise hide the vault process)
+!src/bin/
