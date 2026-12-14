@@ -1,0 +1,55 @@
+# Works with what you already run: 3 demo shots (about 45 s in the video)
+
+**Say:** "Open SIM speaks the standard. It works with any computer, any software through its web API, and any network core that follows 3GPP."
+
+| # | Shot | What it proves |
+|---|---|---|
+| 1 | **Any computer.** Move the Dabao from the Pi to a laptop and log in from there | The SIM is a plain USB device: no drivers, same code on Linux, Windows and Mac |
+| 2 | **Any software.** A separate program follows the bench live through its web API | Inventory, factory or IoT systems can plug in. Fingerprints only, never keys |
+| 3 | **Any standard network core.** The challenge comes from **Osmocom**, not from our code, and the chip accepts it | An independent 3GPP implementation and our chip agree. Osmocom is the open-source mobile core behind OsmoHLR |
+
+## 1. Any computer
+1. On the bench, **Retire** the SIM first. A chip-made key is held only by the bench that issued it, so a different computer would be refused with `98 62`. On the test key, any computer can log in.
+2. Unplug the Dabao from the Pi and plug it into the laptop. It starts in bootloader mode.
+3. On the laptop, in `pi/` (needs `pyserial`; `uv sync` installs it):
+   ```
+   python boot_chip.py
+   python login.py all
+   ```
+   Both find the Dabao by themselves: it is the only USB serial port. Bluetooth ports are ignored. If there are several, pass `--port COMx`.
+4. Expect **5/5**, with `LOGIN OK` and `REPLAY BLOCKED` on the OLED. Film the laptop screen and the OLED.
+
+## 2. Any software
+On the laptop, next to the bench page:
+```
+python api_client.py --url http://192.168.137.195:5000 --watch
+```
+Then on the bench: **Issue key → Register → Verify → Retire**. The client prints one line for each step:
+```
+New key issued in the chip: fingerprint 2e65fe
+Registered 'Line 3 sensor' (IMSI 001010000000002, key 2e65fe)
+Acceptance test PASSED 4/4: 'Line 3 sensor' (IMSI 001010000000002, key 2e65fe)
+```
+For the raw API, run `curl http://192.168.137.195:5000/api/v1/subscribers`. The client uses only the Python standard library, and the API is read-only: `/api/v1/sim` and `/api/v1/subscribers`.
+
+## 3. Any standard network core (Osmocom)
+On the Pi, once (it needs internet through the laptop's connection sharing):
+```
+sudo apt install libosmocore-utils
+cd ~/open-sim-pi && python3 login.py --network osmocom all
+```
+The log shows the exact `osmo-auc-gen` command that built each challenge (the key appears only as its fingerprint), then `the chip's RES = Osmocom osmo-auc-gen's expected XRES …`, and **5/5**. Film the terminal and the OLED showing `LOGIN OK`.
+
+Already proven without the board: our Milenage reproduces Osmocom's own published `osmo-auc-gen` test outputs (`test_offline.TestOsmocom`).
+
+## Don't claim
+- "Works in a phone": that needs the SIM-card contacts (ISO 7816 via BIO). It's a stretch goal.
+- "Integrated with Open5GS / Osmocom": say **"compatible with"**. Loading subscribers into a core is the next step.
+- Never film with `--fake` or the "SIMULATED SIM" banner.
+
+## Rehearse without the board
+```
+python login.py --fake all                    # simulated SIM: 5/5
+python dashboard.py --fake                    # bench with a simulated SIM, then run api_client.py --watch against it
+```
+Osmocom mode needs Linux (the Pi); on Windows it says how to install the tool.

@@ -6,6 +6,8 @@ Talks the text protocol from NEXT-STEPS.md B1:
 IMPORTANT: the chip's USB console freezes if a long line arrives in one burst,
 so every command is sent ONE CHARACTER AT A TIME with a short gap (PACE_S).
 """
+import os
+import re
 import sys
 import time
 from collections import deque
@@ -17,8 +19,35 @@ REPLY_PREFIXES = ("R ", "OK", "ERR", "IMSI ", "PROV ", "S ", "SCREEN ", "T ", "s
 # (an unknown command on older firmware): answer at once instead of a 5 s timeout
 
 
+def usb_serial_ports() -> list:
+    """USB serial ports on this computer, on any OS. Bluetooth and built-in serial ports
+    have no USB vendor ID, so they are left out (on some laptops COM8 is Bluetooth)."""
+    try:
+        from serial.tools import list_ports
+    except ImportError:
+        return []
+    return sorted(p.device for p in list_ports.comports() if p.vid is not None)
+
+
 def default_port() -> str:
+    """The Dabao's port on any computer: the only USB serial port, if there is exactly one.
+    Otherwise the usual name (Pi /dev/ttyACM0, Windows team laptop COM8): pass --port to choose."""
+    usb = usb_serial_ports()
+    if len(usb) == 1:
+        return usb[0]
     return "COM8" if sys.platform.startswith("win") else "/dev/ttyACM0"
+
+
+def port_exists(port: str) -> bool:
+    """Is this serial port plugged in? On Windows a COM port is not a file, so os.path.exists
+    is always False there: ask the OS's port list instead (other names: still a file check)."""
+    if not (sys.platform.startswith("win") and re.fullmatch(r"(\\\\\.\\)?COM\d+", port, re.I)):
+        return os.path.exists(port)
+    try:
+        from serial.tools import list_ports
+    except ImportError:
+        return True  # can't tell: assume present, the next command will find out
+    return any(p.device.upper() == port.upper() for p in list_ports.comports())
 
 
 class SimError(Exception):

@@ -19,7 +19,7 @@ from flask import Flask, Response, jsonify, render_template, request
 from glassbox import steps
 from login import Demo
 from network import Network
-from sim_link import SimLink, SimError, default_port
+from sim_link import SimLink, SimError, default_port, port_exists
 from station import Station, StationError
 from trace import decode
 from walkthrough import Walkthrough
@@ -166,7 +166,7 @@ class Board:
                                t=round(time.time() * 1000), ref=self.link.wire_n)
 
     def port_present(self) -> bool:
-        return self.fake or os.path.exists(self.port)
+        return self.fake or port_exists(self.port)  # works for COM ports on Windows too
 
     # ---- walkthrough: prepare (network side), then send (to the chip, now) ----
     def _lost(self, e) -> dict:
@@ -325,6 +325,27 @@ def create_app(board: Board) -> Flask:
         if name not in SCENARIOS:
             return jsonify(error=f"unknown scenario {name}"), 404
         return jsonify(board.run(name))
+
+    # ---- integration API v1: small, stable, read-only JSON for other systems (see api_client.py).
+    # Fingerprints only: no key, sealed or plain, is ever served here.
+    @app.get("/api/v1/sim")
+    def v1_sim():
+        present = board.demo is not None and board.port_present()
+        s = board.sim if present else {}
+        reg = board.station.row(s["imsi"]) if s.get("imsi") else None
+        if reg and reg["fp"] != s.get("fp"):
+            reg = None  # same number, different key: not that subscriber any more
+        return jsonify(api="open-sim/v1", simulated=board.fake, present=present,
+                       imsi=s.get("imsi"), fingerprint=s.get("fp"), key_origin=s.get("key"),
+                       saved=s.get("saved"), sqn=s.get("sqn"),
+                       label=reg["label"] if reg else None, status=reg["status"] if reg else None)
+
+    @app.get("/api/v1/subscribers")
+    def v1_subscribers():
+        rows = [dict(imsi=r["imsi"], label=r["label"], fingerprint=r["fp"], status=r["status"],
+                     result=r.get("result"), issued=r.get("issued"), checked=r.get("checked"))
+                for r in list(board.station.rows)]
+        return jsonify(api="open-sim/v1", simulated=board.fake, subscribers=rows)
 
     return app
 

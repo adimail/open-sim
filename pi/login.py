@@ -57,15 +57,24 @@ class Demo:
         log.append("SIM info: " + self.link.info())
         return dict(ok=sw == SW_OK, title="Read identity", verdict=f"IMSI {imsi}", log=log, imsi=imsi)
 
+    def _built_by(self, log):
+        """When another implementation (e.g. Osmocom) built the challenge, say so, with its command."""
+        if getattr(self.net, "last_command", None):
+            log.append(f"Network: challenge built by {self.net.engine}")
+            log.append(f"  $ {self.net.last_command}")
+
     def login(self, _retry=True):
         log = []
         ch = self.net.challenge()
+        self._built_by(log)
         data, sw = self._auth(log, ch)
         if sw == SW_OK and data[:2] == b"\xdb\x08":
             res = data[2:10]
             log.append(f"SIM → Network: answer RES {res.hex()}")
             if self.net.check_res(ch, res):
                 self.last = ch
+                if getattr(self.net, "last_command", None):
+                    log.append(f"Network: the chip's RES = {self.net.engine.split(' (')[0]}'s expected XRES {ch.xres.hex()}")
                 log.append(f"Network: RES matches → login OK (session keys CK {_short(ch.ck)}, IK {_short(ch.ik)})")
                 return dict(ok=True, title="Log in", verdict="LOGIN OK", log=log)
             log.append("Network: RES does NOT match → rejected")
@@ -100,6 +109,7 @@ class Demo:
         """Fake base station: right format, but forged MAC (it doesn't know the key)."""
         log = ["Fake network: builds a challenge but has to guess the MAC"]
         ch = self.net.challenge()
+        self._built_by(log)
         self.net.sqn -= 1  # the fake one doesn't consume the real network's SQN
         autn = bytearray(ch.autn)
         autn[15] ^= 0x01
@@ -158,16 +168,46 @@ def show(r):
     print(f"  => {'✅' if r['ok'] else '❌'} {r['verdict']}")
 
 
+def open_link(a):
+    """The SIM: the simulated one (--fake), or the Dabao on --port / found by itself on any OS."""
+    if a.fake:
+        from fake_sim import FakeLink
+        return FakeLink()
+    import serial
+    from sim_link import default_port, usb_serial_ports
+    port = a.port or default_port()
+    try:
+        return SimLink(port)
+    except serial.SerialException as e:
+        found = ", ".join(usb_serial_ports()) or "none"
+        raise SystemExit(f"Can't open the Dabao on {port} ({e}).\nUSB serial ports on this computer: {found}. "
+                         f"Plug the Dabao in (data cable), or pass --port.")
+
+
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument("--port")
+    ap.add_argument("--port", help="serial port; default: the only USB serial port on this computer")
+    ap.add_argument("--network", choices=["ours", "osmocom"], default="ours",
+                    help="who builds the challenges: our network.py, or Osmocom's osmo-auc-gen")
+    ap.add_argument("--fake", action="store_true", help="simulated SIM, no board (development only)")
     ap.add_argument("scenario", nargs="?", default="all",
                     choices=["identity", "login", "replay", "fake", "wrongkey", "all", "provision", "testkey"])
     a = ap.parse_args()
-    with SimLink(a.port) as link:
-        d = Demo(link, Network())
+    if a.network == "osmocom":
+        from osmocom import OsmoNetwork, OsmocomError
+        net = OsmoNetwork()
+    else:
+        OsmocomError = ()  # nothing extra to catch
+        net = Network()
+    with open_link(a) as link:
+        print(f"SIM: {'SIMULATED (no board)' if a.fake else link.port}  ·  "
+              f"challenges built by: {getattr(net, 'engine', 'Open SIM network.py')}")
+        d = Demo(link, net)
         names = ["identity", "login", "replay", "fake", "wrongkey"] if a.scenario == "all" else [a.scenario]
-        results = [getattr(d, n)() for n in names]
+        try:
+            results = [getattr(d, n)() for n in names]
+        except OsmocomError as e:
+            raise SystemExit(f"Osmocom: {e}")
         for r in results:
             show(r)
         print(f"\n{sum(r['ok'] for r in results)}/{len(results)} as expected")
