@@ -175,6 +175,7 @@ f5*  451e8beca43b       (AK*)
 - Later, add `sim provision`: a new Ki from the TRNG, **kept in RAM only**. Print **only the fingerprint**. Share the Ki with the Pi **once**, over the cable, for the demo, and say so honestly in the video.
 - SQN lives **in RAM**: it resets on reboot, which is fine for a demo.
 - ❌ **Do NOT** use one-way counters or write ReRAM/keystore for this. That's out of scope and risky with one board.
+- **Superseded (15 Dec):** the SIM now survives power-off in **2 keystore app slots** (`persist.rs`, slots 1000/1001), the key stored only wrapped. Checked against xous-core `19bdc467` before flashing: they sit in the keystore's Application range (384–1920, reserved for user apps), and the keystore refuses any other index, so boot keys, IFR and counters stay unreachable. Proven on the board. One-way counters are still **never** used.
 
 ### B7. Testing Phase B
 1. **Host:** `cargo test`. All Milenage test-set values must match, plus tests for: SELECT/READ, wrong MAC → `9862`, replay → `DC…`, good → `DB…`.

@@ -1,24 +1,45 @@
 # Open SIM: Progress
 
-*Updated: Mon 14 Dec 2026. Deadline: Tue 15 Dec, 9 pm ET (Wed 16 Dec, 7:30 am IST).*
+*Updated: Tue 15 Dec 2026, 00:30 IST. Deadline: Tue 15 Dec, 9 pm ET (**Wed 16 Dec, 7:30 am IST**).*
 
-## Done
-- SIM on the chip: files, APDUs, Milenage on hardware AES (matches 3GPP Test Set 1), fake-network and replay refusal, OLED verdict. Tested on the board, 5/5.
-- Key fingerprint is a key check value (`7d2ed9`). Key lifecycle: `sim provision`, `sim test-key`. Host-tested, firmware builds. Not yet on the board.
-- Station commands on the chip: `sim detect`, `sim imsi`, `sim summary`, and OLED text for each action. Host-tested, firmware builds. Not yet on the board.
-- Provisioning station (Pi), redesigned as "Bench 001": paper/carbon instrument style, IBM Plex fonts (offline), live OLED readback from the chip (`sim screen`), live sequence diagram with chip response times, protocol trace with timings and plain decode, printable acceptance certificate, Subscribers list (no keys), unplug detection. Tested with the simulated SIM only; not yet on the board or reviewed in a browser.
-- SIM survives power-off: key (wrapped by the chip's keystore), IMSI and replay counter in two RRAM app slots; retire wipes them. Host-tested, firmware builds. Not yet on the board.
-- Detect is automatic: the station reads the SIM on connect, forgets it on unplug, and reconnects by itself once when it is plugged back in (5 s settle, `boot` sent once). Tested with the simulated SIM only.
-- `sim trace`: the SIM reports its own checks (MAC OK/BAD, SQN received vs highest, verdict); the station's diagram uses them and falls back to the reply on older firmware. Host-tested, firmware builds. Not yet on the board.
-- Key in its own Xous process: the vault (`sim-vault`) holds the key, Milenage, new keys and the saved slots; the shell lends it one page per command and never holds the key; one connection only. `apps.uf2` now packs two programs (`tools/build-apps.sh`). Host-tested, firmware builds. Not yet on the board.
-- README: target user, provisioning station, key lifecycle, why the Baochip-1x.
+## Where we are
+**Everything is built and proven on the real board.** Left: **the video**, then submission.
 
-- "Works with what you already run", 3 video shots, see `docs/integrations.md`: any computer (Dabao port found by itself on any OS; Windows unplug check fixed), any software (read-only `/api/v1` + `api_client.py --watch`, no keys), any standard core (`login.py --network osmocom`: challenges from Osmocom's `osmo-auc-gen`; our Milenage matches Osmocom's published test outputs). Tested with the simulated SIM; Osmocom on the Pi and the real board still to do.
+## Proven on the real board (Mon 14 – Tue 15 Dec)
+| Feature | Result on the board |
+|---|---|
+| SIM on the chip: files, APDUs, Milenage on hardware AES, OLED verdict | ✅ matches 3GPP Test Set 1 exactly |
+| Full demo, public test key (`login.py all`) | ✅ 5/5 |
+| Key in its own Xous process (`sim-vault`), shell never holds it | ✅ `VAULT 9 SHELL 8` |
+| Chip-made key (`sim provision`): TRNG key, sealed for the operator, login with it | ✅ |
+| **SIM survives power-off**: key (wrapped by the chip's keystore), IMSI, SQN | ✅ same key + SQN after RESET, twice |
+| `sim trace` (the SIM's own checks), `sim screen` (OLED readback) | ✅ |
+| Bench 001 end to end: Detect → Issue → Register → Verify | ✅ **PASSED 4/4** ("Devang", key `982d6b`) |
+| Dashboard reconnects by itself after RESET | ✅ ~30 s, no clicks (board came back as `ttyACM1`: fixed) |
+| **Osmocom**: challenges from `osmo-auc-gen`, chip answers | ✅ 5/5, chip RES = Osmocom's XRES exactly |
+| Read-only integration API `/api/v1/sim`, `/api/v1/subscribers` | ✅ fingerprints only |
 
-Tests: host 41/41, Python 51/51 (`uv run python -m unittest test_offline`).
+**Safety check of the RRAM writes** (done before flashing): slots 1000/1001 sit in the keystore's **Application** range (384–1920), which Xous reserves for user apps. The keystore refuses any other index, so boot keys, IFR and one-way counters can't be reached. One RRAM write per accepted login.
+
+Tests: host **41/41**, Python **61/61** (on the Pi).
+
+## Run the demo
+1. Pi on, LAN cable to the laptop (Internet Connection Sharing on), Dabao + OLED in a **black USB port** on the Pi.
+2. On the Pi: `bash ~/open-sim-pi/run_dashboard.sh`. It boots the Dabao by itself.
+3. Browser: **http://192.168.137.195:5000** → Bench: Issue new key → Register → Verify.
+   (The station keeps issued keys in memory only: after a dashboard restart, issue a new key.)
+4. Osmocom shot: stop the dashboard (`run_dashboard.sh stop`), then
+   `cd ~/open-sim-pi && python3 login.py --network osmocom all`, then start the dashboard again.
+5. Frozen board: **RESET**, wait ~30 s; the dashboard reconnects by itself.
+
+Rollback firmware (laptop): `D:\Dabao\firmware-backup\apps-KNOWN-GOOD-demo-5of5.uf2` (pre-vault, test key, RAM only).
 
 ## Left (in order)
-1. On the board: flash `apps.uf2`, run the bench end to end (Detect, Issue, Register, Verify), check the OLED at each step; unplug and replug, check the SIM is still the same subscriber.
-2. Review the new UI in a browser; fix what looks off. Next.
-3. SIM profiles: enterprise, iot, operator.
-4. Video, public repo, submission.
+1. **Video, 3–4 min** (script: README + `docs/integrations.md` for the 45 s "works with what you already run" part). Film the OLED in every shot.
+2. **Submission:** public repo, video link in the README, clean-clone check (`host-tests`: `cargo test`; `bash tools/build-apps.sh`).
+3. Only if time is left: SIM profiles (enterprise, iot, operator); ISO 7816 SIM contacts via BIO.
+
+## Don't claim in the video
+- "Works in a phone": needs the ISO 7816 contacts (not done).
+- "Integrated with Osmocom": say **"compatible with"**: Osmocom builds the challenges; subscribers aren't loaded into an Osmocom core.
+- Never film with `--fake` or the "SIMULATED SIM" banner.
