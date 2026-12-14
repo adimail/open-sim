@@ -32,8 +32,6 @@ __pycache__/
 *.tmp
 *.swp
 
-# Output of tools/win-ssh-server.ps1 (machine-specific)
-tools/win-bridge-result.txt
 
 # Provisioning station: subscriber list (no keys, but local to each bench)
 pi/data/

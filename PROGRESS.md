@@ -36,7 +36,7 @@ Tests: host **44/44**, Python **65/65** (on the Pi).
 Rollback firmware (laptop): `D:\Dabao\firmware-backup\apps-KNOWN-GOOD-demo-5of5.uf2` (pre-vault, test key, RAM only).
 
 ## Left (in order)
-1. **Video, 3–4 min** (script: README + `docs/integrations.md` for the 45 s "works with what you already run" part). Film the OLED in every shot.
+1. **Video, 3–4 min** (script: `docs/video.md`). Film the OLED in every shot.
 2. **Submission:** public repo, video link in the README, clean-clone check (`host-tests`: `cargo test`; `bash tools/build-apps.sh`).
 3. Only if time is left: SIM profiles (enterprise, iot, operator); ISO 7816 SIM contacts via BIO.
 

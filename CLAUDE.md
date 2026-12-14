@@ -17,7 +17,7 @@ Instructions for Claude Code on **any team laptop**. Read all of this, then `PRO
 
 **Open SIM:** built for **operators of private 4G/5G networks** (factories, campuses, labs) who issue their own SIMs but must trust a closed chip. The Dabao board acts as a **SIM card** whose code, key and chip design anyone can inspect. A **Raspberry Pi 4B** plays the **phone and the network** and serves a **web dashboard**. The SIM proves who it is with a secret key (**K / Ki**) and the 3GPP **Milenage** recipe (AES-128), refuses **fake networks** (wrong MAC → `9862`) and **replayed** challenges (old SQN → `DC…` sync failure), and shows its own verdict on an **OLED** wired to the chip.
 
-**Status: the full demo works** (Pi → USB → Dabao, 5/5 scenarios, dashboard), and the SIM can make its own key (`sim provision`, not yet tested on the board). See `PROGRESS.md`.
+**Status: the full demo works** (Pi → USB → Dabao, 5/5 scenarios, dashboard), the SIM makes its own key (`sim provision`), keeps it through power-off, and passes with Osmocom's challenges: all proven on the board. See `PROGRESS.md`.
 
 ## 3. Hardware facts
 
@@ -75,7 +75,7 @@ Rust (rustup), `xcode-select --install`, VS Code + Baochip extension. See `docs/
 | `src/cmds/sim_cmd/screen.rs`   | OLED text built from the SIM's own reply                                                                                                                                  |
 | `src/cmds/trng_cmd/simkey.rs`  | `trng key` helpers                                                                                                                                                        |
 | `src/cmds/oled.rs`, `say.rs`   | team's SSD1306 driver, `say <text>`                                                                                                                                       |
-| `host-tests/`                  | laptop tests: compiles the chip's pure modules directly (`#[path]`). `cargo test` → 41/41                                                                                 |
+| `host-tests/`                  | laptop tests: compiles the chip's pure modules directly (`#[path]`). `cargo test` → 44/44                                                                                 |
 | `pi/`                          | `pyproject.toml` (uv: `uv sync`, `uv run …`), `network.py`, `milenage.py`, `sim_link.py`, `login.py`, `glassbox.py`, `station.py` (provisioning bench: detect, issue, register, verify; subscriber list in `pi/data/`, no keys), `walkthrough.py` (step player), `fake_sim.py` (simulated SIM, `dashboard.py --fake`, dev only), `dashboard.py`, `templates/` (Jinja page, one partial per panel), `static/` (`css/bench.css`, `js/bench.js`, fonts), `trace.py` (plain-English protocol decode), `boot_chip.py`, `run_dashboard.sh`, `test_offline.py` (24/24) |
 | `docs/`                        | `opensim.md` premise, `dev.md` board workflow, `NEXT-STEPS.md` the plan                                                                                                   |
 
@@ -102,12 +102,11 @@ Rust (rustup), `xcode-select --install`, VS Code + Baochip extension. See `docs/
 - Code lives in `~/open-sim-pi` (copy of `pi/`). Flask is in `~/open-sim-pi/.venv` (no sudo needed).
 - **Dashboard:** `bash ~/open-sim-pi/run_dashboard.sh` → `http://192.168.137.195:5000`. It connects to the Dabao itself and sends `boot` if needed. After a Pi power cycle, run it again.
 - Shut down cleanly before unplugging: `ssh -t dynaura@192.168.137.195 "sudo shutdown -h now"` (the user types the password).
-- **Mac development through this laptop:** Windows Claude follows `docs/windows-bridge.md` (turns on Windows SSH as a relay); the Mac then uses `tools/pi.sh`.
 - ⚠️ The Pi also runs an **unrelated older project, "Dynaura"** (`~/Dynaura`, service `dynaura-bridge`, `.env` secrets). **Leave it alone.**
 
 ## 10. What's next
 
-`PROGRESS.md` "Left" is the single to-do list. Specs for each item are in `UPGRADE.md`. Walkthrough, wire strip, unplug detection, `sim trace` and MMU key isolation are done. Video and submission come after the code freeze. Update `PROGRESS.md` after every item.
+`PROGRESS.md` "Left" is the single to-do list. All features are built and proven on the board; left: the video (script: `docs/video.md`) and the submission. Update `PROGRESS.md` after every item.
 
 ## 11. Useful links
 

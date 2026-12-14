@@ -245,7 +245,7 @@ src/                 chip app (Rust, Xous)
   cmds/oled.rs, say.rs   SSD1306 screen driver, `say <text>`
 host-tests/          laptop tests for the chip's pure modules (cargo test)
 pi/                  network, phone link, scenarios, dashboard (Python)
-docs/                opensim.md (premise), applications.md (fields + gaps), integrations.md (Osmocom, API), dev.md (board workflow), NEXT-STEPS.md (plan)
+docs/                opensim.md (premise), video.md (script), applications.md (fields + gaps), integrations.md (Osmocom, API), dev.md (board workflow), NEXT-STEPS.md (plan)
 tools/               find-pi.ps1, pi-add-key.ps1, pi-sync.ps1 (Windows helpers for the Pi)
 SETUP.md             full setup: laptop, OLED, flashing, Pi, demo, troubleshooting
 CLAUDE.md            instructions for Claude Code (safety rules!)

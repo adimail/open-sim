@@ -265,7 +265,7 @@ Wait until the green light stops blinking.
 | | |
 |---|---|
 | `README.md` | What the project is, proof, honest limits |
-| `PROGRESS.md` | State of the project: done, left, known issues (video script: `UPGRADE.md` §6) |
+| `PROGRESS.md` | State of the project: done, left, known issues (video script: `docs/video.md`) |
 | `CLAUDE.md` | Rules for Claude Code (read by the AI assistant) |
 | `docs/opensim.md` | Why open SIMs matter |
 | `docs/dev.md` | The Baochip board workflow in detail |
