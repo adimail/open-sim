@@ -214,13 +214,20 @@ ssh dynaura@192.168.137.195 "cd open-sim-pi && python3 login.py all"
 ✅ Ends with `5/5 as expected`.
 
 ### Without a Pi (laptop only)
+The Python side uses [uv](https://docs.astral.sh/uv/): `pi/pyproject.toml` lists the libraries (flask, cryptography, pyserial). One time, in `pi/`:
+```
+uv sync
+```
 Dabao plugged into the laptop, app running:
 ```
-cd pi
-python -m pip install pyserial cryptography
-python login.py --port COM8 all
+uv run python login.py --port COM8 all
+uv run python dashboard.py --port COM8
 ```
-(Mac: `--port /dev/cu.usbmodem…`, the run-mode port.)
+(Mac: `--port /dev/cu.usbmodem…`, the run-mode port.) Then open http://127.0.0.1:5000.
+
+**No board at all** (building the page): `uv run python dashboard.py --fake` uses a simulated SIM. The page shows an amber "Simulated SIM" banner: never record the video in this mode.
+
+Tests without a board: `uv run python -m unittest test_offline` (24 tests).
 
 ### Shutting the Pi down
 Before pulling its power (protects the SD card):
@@ -254,7 +261,7 @@ Wait until the green light stops blinking.
 | | |
 |---|---|
 | `README.md` | What the project is, proof, honest limits |
-| `PROGRESS.md` | Where we are, video script, submission checklist |
+| `PROGRESS.md` | State of the project: done, left, known issues (video script: `UPGRADE.md` §6) |
 | `CLAUDE.md` | Rules for Claude Code (read by the AI assistant) |
 | `docs/opensim.md` | Why open SIMs matter |
 | `docs/dev.md` | The Baochip board workflow in detail |

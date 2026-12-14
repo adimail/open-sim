@@ -119,3 +119,157 @@ class TestKeyLifecycle(unittest.TestCase):
             with self.assertRaises(ProvisionError):
                 unseal(bad)
 
+
+
+class TestWalkthrough(unittest.TestCase):
+    """Every walkthrough scenario, end to end, against the simulated SIM (fake_sim.py)."""
+
+    def setUp(self):
+        from fake_sim import FakeLink
+        from login import Demo
+        from walkthrough import Walkthrough
+        self.link = FakeLink()
+        self.w = Walkthrough(Demo(self.link, Network()))
+
+    def run_all(self, name):
+        v = self.w.prepare(name)
+        self.assertFalse(v["sent"])
+        sent_before = [x["text"] for x in self.link.wire if x["dir"] == ">"]
+        self.assertFalse(any(t.startswith("sim apdu 0088") for t in sent_before[-3:]) and name != "replay",
+                         "the challenge must not reach the chip before the Delivery step")
+        self.assertIsNone(v["result"])
+        v = self.w.send()
+        self.assertTrue(v["sent"])
+        self.assertEqual(len(v["steps"]), 5 if name == "provision" else 7)
+        return v
+
+    def test_login(self):
+        v = self.run_all("login")
+        self.assertEqual(v["result"]["tone"], "ok")
+        self.assertEqual([s["state"] for s in v["steps"][4:]], ["pass", "pass", "pass"])
+        self.assertEqual(v["panels"]["device"]["status"], "Registered · Open SIM · LTE")
+        self.assertEqual(v["steps"][0]["values"][0]["value"], "001 01 0000000001")
+
+    def test_fake_stops_at_signature(self):
+        v = self.run_all("fake")
+        self.assertEqual(v["result"]["tone"], "blocked")
+        self.assertEqual([s["state"] for s in v["steps"][4:]], ["block", "skip", "block"])
+        self.assertTrue(v["panels"]["network"]["attacker"])
+
+    def test_wrongkey_stops_at_signature(self):
+        v = self.run_all("wrongkey")
+        self.assertEqual(v["result"]["tone"], "blocked")
+        self.assertEqual(v["steps"][4]["values"][1]["value"], "NO MATCH")
+
+    def test_replay_stops_at_freshness(self):
+        v = self.run_all("replay")  # records a genuine login first
+        self.assertEqual(v["result"]["tone"], "blocked")
+        self.assertEqual([s["state"] for s in v["steps"][4:]], ["pass", "block", "block"])
+        self.assertIn("stale", v["steps"][5]["values"][1]["value"])
+
+    def test_send_twice_does_not_resend(self):
+        self.w.prepare("login")
+        self.w.send()
+        n = self.link.wire_n
+        self.w.send()
+        self.assertEqual(self.link.wire_n, n)
+
+    def test_provision_then_login(self):
+        v = self.run_all("provision")
+        self.assertEqual(v["result"]["tone"], "ok")
+        fp = v["panels"]["sim"]["fp"]
+        self.assertNotEqual(fp, fingerprint(TEST_K))
+        self.assertEqual(v["panels"]["sim"]["origin"], "made inside the chip")
+        # nothing on the wire is the plain key: only PROV KI_FP <fp> SEALED <hex>
+        self.assertTrue(any(x["text"].startswith("PROV KI_FP " + fp) for x in self.link.wire))
+        v = self.run_all("login")
+        self.assertEqual(v["result"]["tone"], "ok")
+
+    def test_login_after_sim_counter_moved_ahead_resyncs(self):
+        # another network session already used SQN up to 50 on this SIM
+        other = Network(sqn=49)
+        self.link.apdu(other.challenge().apdu())
+        v = self.run_all("login")
+        self.assertEqual(v["result"]["tone"], "ok")
+        self.assertTrue(any(x["label"] == "Resync" for x in v["steps"][3]["values"]))
+
+
+class TestStation(unittest.TestCase):
+    """The provisioning bench, end to end, on the simulated SIM. No keys are ever saved."""
+
+    def setUp(self):
+        import tempfile
+        from pathlib import Path
+        from fake_sim import FakeLink
+        from login import Demo
+        from station import Station
+        from walkthrough import Walkthrough
+        self.dir = tempfile.TemporaryDirectory()
+        self.path = Path(self.dir.name) / "subs.json"
+        self.link = FakeLink()
+        self.demo = Demo(self.link, Network())
+        self.wt = Walkthrough(self.demo)
+        self.st = Station(self.path)
+
+    def tearDown(self):
+        self.dir.cleanup()
+
+    def issue(self):
+        self.wt.prepare("provision")
+        v = self.wt.send()
+        self.st.after_issue(self.demo, self.demo.net.k_fp)
+        return v
+
+    def verify(self):
+        self.st.start_verify(self.demo)
+        for c in ("login", "fake", "replay", "wrongkey"):
+            self.wt.prepare(c)
+            self.st.record(c, self.wt.send()["result"]["tone"])
+        return self.st.finish_verify(self.demo)
+
+    def test_full_bench(self):
+        from station import StationError
+        v = self.st.detect(self.demo)
+        self.assertEqual((v["stage"], v["sim"]["key"], v["sim"]["registered"]), (1, "test", False))
+        with self.assertRaises(StationError):  # can't register the public test key
+            self.st.register(self.demo, "Line 3 sensor")
+        self.issue()
+        self.assertEqual(self.st.view(self.demo)["stage"], 2)
+        v = self.st.register(self.demo, "  Line 3   sensor ")
+        self.assertEqual(v["stage"], 3)
+        self.assertEqual(v["sim"]["imsi"], "001010000000002")  # written into the SIM
+        self.assertEqual(v["sim"]["label"], "Line 3 sensor")
+        v = self.verify()
+        self.assertEqual(v["stage"], 4)
+        self.assertEqual(v["rows"][0]["result"], "PASSED 4/4")
+        # login + the replay's recorded login are accepted; fake, wrong key and replay refused
+        self.assertEqual(v["rows"][0]["chip_counts"], "S OK 1 MAC 2 REPLAY 1")
+        self.assertTrue(all(c["ok"] for c in v["verify"]["checks"]))
+        # nothing secret on disk
+        saved = self.path.read_text()
+        self.assertNotIn("SEALED", saved)
+        self.assertIn(v["sim"]["fp"], saved)
+
+    def test_next_sim_gets_next_number_and_retire_wipes_key(self):
+        self.st.detect(self.demo)
+        self.issue()
+        self.st.register(self.demo, "First")
+        v = self.st.retire(self.demo, "001010000000002")
+        self.assertEqual(v["sim"]["key"], "test")  # chip is back on the public test key
+        self.assertEqual(v["rows"][0]["status"], "retired")
+        self.issue()  # "the next card on the line"
+        v = self.st.register(self.demo, "Second")
+        self.assertEqual(v["sim"]["imsi"], "001010000000003")
+        self.assertEqual([r["label"] for r in v["rows"]], ["Second", "First"])
+
+    def test_verify_needs_registration_and_survives_reload(self):
+        from station import Station, StationError
+        self.st.detect(self.demo)
+        self.issue()
+        with self.assertRaises(StationError):
+            self.st.start_verify(self.demo)
+        self.st.register(self.demo, "Meter 7")
+        self.verify()
+        again = Station(self.path)  # the list survives a restart (without keys)
+        self.assertEqual(again.rows[0]["label"], "Meter 7")
+        self.assertEqual(again.rows[0]["result"], "PASSED 4/4")

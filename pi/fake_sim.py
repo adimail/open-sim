@@ -1,0 +1,119 @@
+"""A SIMULATED SIM, for building the dashboard without the board (`dashboard.py --fake`).
+
+It answers the same text protocol as the chip (src/cmds/sim_cmd/usim.rs), using the
+Python Milenage. It is NOT the demo: the dashboard shows a "Simulated SIM" banner
+whenever it is used, and nothing recorded with it should be presented as hardware.
+"""
+import os
+from collections import deque
+
+from milenage import Milenage
+from network import TEST_K, TEST_OP, DEMO_TRANSPORT_KEY, fingerprint, _aes_ecb
+from sim_link import SimLink
+
+EF = {0x2FE2: bytes.fromhex("981000000000000000F1"), 0x6F07: bytes.fromhex("080910100000000010")}
+
+
+class FakeSim:
+    def __init__(self):
+        self.use_key(TEST_K, "test")
+
+    def use_key(self, k: bytes, src: str):
+        self.m, self.fp, self.src = Milenage(k, op=TEST_OP), fingerprint(k), src
+        self.sqn_ms, self.selected = 0, None
+        self.counts = dict(OK=0, MAC=0, REPLAY=0)
+        if src == "test":
+            self.imsi, self.ef_imsi = "001010000000001", EF[0x6F07]
+
+    def handle(self, line: str) -> str:
+        parts = line.split(None, 2)
+        if len(parts) < 2 or parts[0] != "sim":
+            return "ERR unknown"
+        sub, rest = parts[1], (parts[2] if len(parts) > 2 else "")
+        if sub in ("info", "detect"):
+            return f"IMSI {self.imsi} KI_FP {self.fp} SQN {self.sqn_ms:012X} KEY {self.src}"
+        if sub == "summary":
+            c = self.counts
+            return f"S OK {c['OK']} MAC {c['MAC']} REPLAY {c['REPLAY']}"
+        if sub == "imsi":
+            d = rest.strip()
+            if len(d) != 15 or not d.isdigit():
+                return "ERR imsi must be 15 digits"
+            n = [int(x) for x in d]
+            self.imsi = d
+            self.ef_imsi = bytes([8, (n[0] << 4) | 9] + [(n[2 + 2 * i] << 4) | n[1 + 2 * i] for i in range(7)])
+            self.selected = None
+            return "OK"
+        if sub == "reset-sqn":
+            self.sqn_ms = 0
+            return "OK"
+        if sub == "test-key":
+            self.use_key(TEST_K, "test")
+            return "OK"
+        if sub == "provision":
+            ki = os.urandom(16)
+            self.use_key(ki, "chip")  # keeps the IMSI, like the chip
+            return f"PROV KI_FP {self.fp} SEALED {_aes_ecb(DEMO_TRANSPORT_KEY, ki).hex().upper()}"
+        if sub == "apdu":
+            try:
+                a = bytes.fromhex(rest.replace(" ", ""))
+            except ValueError:
+                return "ERR bad hex"
+            r = self.apdu(a)
+            return f"R {r[:-2].hex().upper()} {r[-2:].hex().upper()}" if len(r) > 2 else f"R {r.hex().upper()}"
+        return "sim [info|apdu <hex>|reset-sqn|provision|test-key]"
+
+    def apdu(self, a: bytes) -> bytes:
+        if len(a) < 4:
+            return bytes.fromhex("6700")
+        ins = a[1]
+        if ins == 0xA4:
+            fid = int.from_bytes(a[5:7], "big")
+            if fid in EF or fid == 0x3F00:
+                self.selected = fid
+                return bytes.fromhex("9000")
+            return bytes.fromhex("6A82")
+        if ins == 0xB0:
+            if self.selected not in EF:
+                return bytes.fromhex("6986")
+            data = self.ef_imsi if self.selected == 0x6F07 else EF[self.selected]
+            return data + bytes.fromhex("9000")
+        if ins == 0x88:
+            rand, autn = a[6:22], a[23:39]
+            res, ck, ik, ak = self.m.f2345(rand)
+            sqn = bytes(x ^ y for x, y in zip(autn[:6], ak))
+            xmac, _ = self.m.f1(rand, sqn, autn[6:8])
+            if xmac != autn[8:16]:
+                self.counts["MAC"] += 1
+                return bytes.fromhex("9862")
+            n = int.from_bytes(sqn, "big")
+            if n <= self.sqn_ms:
+                self.counts["REPLAY"] += 1
+                ms = self.sqn_ms.to_bytes(6, "big")
+                ak_star = self.m.f5star(rand)
+                _, mac_s = self.m.f1(rand, ms, bytes(2))
+                return b"\xdc\x0e" + bytes(x ^ y for x, y in zip(ms, ak_star)) + mac_s + bytes.fromhex("9000")
+            self.sqn_ms = n
+            self.counts["OK"] += 1
+            return b"\xdb\x08" + res + b"\x10" + ck + b"\x10" + ik + bytes.fromhex("9000")
+        return bytes.fromhex("6D00")
+
+
+class FakeLink(SimLink):
+    """Same interface as SimLink (info, apdu, provision, wire…), no serial port."""
+
+    simulated = True
+
+    def __init__(self, port: str = "simulated"):
+        self.port, self.timeout = port, 5.0
+        self.sim = FakeSim()
+        self.wire, self.wire_n = deque(maxlen=40), 0
+
+    def close(self):
+        pass
+
+    def command(self, line: str) -> str:
+        self._record(">", line)
+        reply = self.sim.handle(line)
+        self._record("<", reply)
+        return reply

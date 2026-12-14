@@ -8,11 +8,12 @@ so every command is sent ONE CHARACTER AT A TIME with a short gap (PACE_S).
 """
 import sys
 import time
+from collections import deque
 
 import serial
 
 PACE_S = 0.002  # gap between characters; 2 ms is proven over 70+ long lines
-REPLY_PREFIXES = ("R ", "OK", "ERR", "IMSI ", "PROV ")
+REPLY_PREFIXES = ("R ", "OK", "ERR", "IMSI ", "PROV ", "S ")
 
 
 def default_port() -> str:
@@ -37,6 +38,8 @@ class SimLink:
         s.open()
         self.s = s
         self._buf = b""
+        self.wire = deque(maxlen=40)  # exact lines sent (">") and received ("<"), for the wire strip
+        self.wire_n = 0  # total lines ever recorded, so the page can tell what is new
         time.sleep(0.25)
         self._send("")  # finish any half-typed line on the chip
         self._drain(0.5)
@@ -71,9 +74,14 @@ class SimLink:
         line, self._buf = self._buf.split(b"\n", 1)
         return line.decode("utf-8", "replace").strip("\r ")
 
+    def _record(self, direction: str, text: str):
+        self.wire_n += 1
+        self.wire.append(dict(n=self.wire_n, dir=direction, text=text))
+
     def command(self, line: str) -> str:
         """Send one command, return the one reply line (ignores echo and log lines)."""
         self._buf = b""
+        self._record(">", line)
         self._send(line)
         deadline = time.time() + self.timeout
         while True:
@@ -81,6 +89,7 @@ class SimLink:
             if got is None:
                 raise SimError(f"no reply to {line!r} within {self.timeout}s (frozen? press RESET)")
             if got.startswith(REPLY_PREFIXES):
+                self._record("<", got)
                 return got
 
     # ---- protocol ----
@@ -96,6 +105,17 @@ class SimLink:
 
     def test_key(self) -> str:
         return self.command("sim test-key")
+
+    def detect(self) -> str:
+        """Like info(), and the SIM shows 'SIM READY KEY <fp>' on its own screen."""
+        return self.command("sim detect")
+
+    def set_imsi(self, imsi: str) -> str:
+        return self.command("sim imsi " + imsi)
+
+    def summary(self) -> str:
+        """'S OK <n> MAC <n> REPLAY <n>': the SIM's own counts since its current key."""
+        return self.command("sim summary")
 
     def apdu(self, apdu_hex: str):
         """Returns (data bytes, status word as int)."""

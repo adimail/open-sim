@@ -23,6 +23,22 @@ Built for the CrossBar Dabao Open Hardware hackathon. Background and motivation:
 
 ---
 
+## The provisioning station
+
+The Pi runs the tool our user would actually use: a **bench for issuing Open SIMs**. Four stations, in order:
+
+| # | Station | What happens | The SIM's own OLED |
+|---|---|---|---|
+| 1 | **Detect** | The station reads the SIM: IMSI, key fingerprint, key origin | `SIM READY KEY 7d2ed9` |
+| 2 | **Issue key** | The chip makes its own key from its TRNG; the station receives only the sealed copy and checks the fingerprint | `NEW KEY 3f9a1c MADE IN CHIP` |
+| 3 | **Register** | The station writes the next subscriber number into the SIM (`…0002`, `…0003`) and adds it to the subscriber list with a label | `IMSI SET 0000000002` |
+| 4 | **Verify** | Acceptance test on the chip: a genuine login must pass; a fake base station, a replayed challenge and a wrong-key network must be refused. Each check plays step by step. | each verdict, then the chip's own count: `TESTED OK:1 BLOCKED:3` |
+
+- **The Subscribers tab** lists every SIM issued: label, IMSI, fingerprint, test result, the SIM's own counts. **No keys are stored**, only fingerprints; keys live in the SIM's RAM and the station's memory.
+- **The OLED text is written by the chip**, from what the chip itself just did. The station can't make the SIM claim it passed.
+- **Retire** wipes the key on the SIM (back to the public test key), ready for the next card.
+- **Connecting to a real private network:** a core such as Open5GS needs IMSI + K + OPc for each subscriber. The station holds all three after unsealing; loading them into the core is the next step. We don't export plain keys from the station.
+
 ## What the demo shows
 
 ```
@@ -96,7 +112,10 @@ The dashboard also shows **"Inside the SIM"**: the five steps of each authentica
 | `sim apdu <hex>` | `R <data> <SW>` or `R <SW>` (uppercase hex) |
 | `sim reset-sqn` | `OK` |
 | `sim provision` | `PROV KI_FP <6 hex> SEALED <32 hex>`: new key from the TRNG, sealed for the operator |
-| `sim test-key` | `OK`: back to the public test key |
+| `sim test-key` | `OK`: back to the public test key, IMSI and counts |
+| `sim detect` | same as `sim info`; the SIM shows `SIM READY` on its screen |
+| `sim imsi <15 digits>` | `OK`: the station writes the subscriber number (RAM only) |
+| `sim summary` | `S OK <n> MAC <n> REPLAY <n>`: the SIM's own counts since its current key |
 | bad input | `ERR bad hex` |
 
 ---
@@ -145,8 +164,8 @@ Both implementations (chip Rust and Pi Python) reproduce **3GPP TS 35.208 Test S
 | f5 (AK) / f5\* (AK\*) | `aa689c648370` / `451e8beca43b` |
 
 - **On the real chip** with its hardware AES, this challenge returns exactly `DB08 A54211D5E3BA50BF 10 B40BA9A3…F8CB 10 F769BCD7…3441`.
-- **Laptop tests:** `cd host-tests && cargo test`: 22/22 (the chip's own source files, compiled for the laptop), including the full key lifecycle.
-- **Python tests:** `cd pi && python3 -m unittest test_offline`: 14/14, including "Python AUTN = Rust AUTN" and unsealing a chip-made key.
+- **Laptop tests:** `cd host-tests && cargo test`: 23/23 (the chip's own source files, compiled for the laptop), including the full key lifecycle and the station commands.
+- **Python tests:** `cd pi && uv run python -m unittest test_offline`: 24/24, including "Python AUTN = Rust AUTN", unsealing a chip-made key and the whole provisioning bench.
 - **Stress:** 10 rounds of login + replay + fake on the chip, all correct, 30 OLED updates.
 
 ---
@@ -185,6 +204,7 @@ Everything in `pi/` also runs on a laptop: `python login.py --port COM8 all` (Wi
 - **Developer-mode board.** At boot the key is the **public 3GPP test value**. `sim provision` replaces it with a key the chip makes itself.
 - **Demo transport key.** The key that seals a new SIM key (`OpenSIM-demo-KT1`) is public in this repo, so here it protects nothing. A real operator would load its own transport key into the chip's key store, or use a key exchange.
 - **RAM only.** A chip-made key and the SQN are lost when the chip restarts (the network resyncs automatically). Nothing is written to ReRAM, the key store or one-way counters.
+- **One board.** Every "new SIM" on the bench is the same Dabao, retired and issued again.
 - **One process.** Today the key lives in the shell app's process. Moving it into its own Xous server (MMU isolation) is the next step.
 - **USB, not the SIM wire.** The Pi talks to the SIM over USB serial with the **same APDUs** a phone sends over the ISO 7816 contacts. Driving the real SIM wire with the chip's BIO pin-processors is the next step.
 - **The demo network knows the key.** Like a real operator's authentication centre, the Pi holds a copy of K to build challenges. In real life that copy lives in the operator's data centre, not in the phone.

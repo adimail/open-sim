@@ -49,8 +49,8 @@
 
   .verdict { border: 1px solid var(--line); border-radius: 12px; padding: 22px 24px; background: var(--panel);
              display: flex; gap: 18px; align-items: center; }
-  .verdict .icon { width: 44px; height: 44px; border-radius: 50%; display: grid; place-items: center;
-                   font-size: 22px; flex: none; border: 1px solid var(--line); color: var(--dim); }
+  .verdict .icon { width: 52px; height: 52px; border-radius: 50%; display: grid; place-items: center;
+                   font-size: 12px; font-weight: 700; flex: none; border: 1px solid var(--line); color: var(--dim); }
   .verdict h2 { margin: 0 0 2px; font-size: 22px; font-weight: 650; letter-spacing: .3px; }
   .verdict p { margin: 0; color: var(--dim); }
   .verdict.ok { background: var(--ok-bg); border-color: rgba(63,185,80,.45); }
@@ -88,11 +88,143 @@
   .error { border: 1px solid rgba(248,81,73,.45); background: var(--fail-bg); color: var(--text);
            border-radius: 10px; padding: 10px 14px; margin-bottom: 16px; display: none; }
   .muted { color: var(--dim); font-size: 12px; }
+
+  /* ---------- header: view switch, simulated banner ---------- */
+  .seg { display: inline-flex; border: 1px solid var(--line); border-radius: 8px; overflow: hidden; }
+  .seg button { width: auto; margin: 0; border: 0; border-radius: 0; padding: 6px 14px; background: transparent;
+                color: var(--dim); font-size: 13px; }
+  .seg button.on { background: var(--panel); color: var(--text); }
+  .simbanner { display: none; background: var(--warn-bg); border-bottom: 1px solid rgba(227,163,65,.45);
+               color: var(--warn); text-align: center; padding: 6px; font-size: 14px; font-weight: 600; }
+  [hidden] { display: none !important; }
+
+  /* ---------- walkthrough: big, slow, readable on a projector ---------- */
+  #wt { max-width: 1440px; margin: 0 auto; padding: 22px 32px 120px; font-size: 18px; }
+  .scen { display: flex; flex-wrap: wrap; gap: 10px; margin-bottom: 22px; }
+  .scen button { width: auto; margin: 0; font-size: 16px; padding: 10px 18px; }
+  .scen button.on { border-color: var(--accent); color: var(--accent); }
+  .scen .sep { width: 1px; background: var(--line); margin: 0 6px; }
+
+  .stage { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0 28px; }
+  .pnl { border: 1px solid var(--line); border-radius: 14px; background: var(--panel); padding: 20px 22px;
+         transition: border-color .4s, box-shadow .4s; min-height: 210px; }
+  .pnl.active { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); }
+  .pnl.attacker { border-color: rgba(227,163,65,.7); }
+  .pnl.attacker.active { border-color: var(--warn); box-shadow: 0 0 0 1px var(--warn); }
+  .pnl .hd { display: flex; gap: 14px; align-items: center; margin-bottom: 14px; }
+  .pnl svg { width: 38px; height: 38px; flex: none; stroke: var(--dim); fill: none; stroke-width: 1.6;
+             stroke-linecap: round; stroke-linejoin: round; }
+  .pnl.active svg { stroke: var(--accent); }
+  .pnl.attacker svg { stroke: var(--warn); }
+  .pnl .ti { font-size: 21px; font-weight: 650; letter-spacing: .3px; text-transform: uppercase; }
+  .pnl.attacker .ti { color: var(--warn); }
+  .pnl .sb { color: var(--dim); font-size: 16px; line-height: 1.35; }
+  .pnl dl { grid-template-columns: auto 1fr; gap: 8px 14px; font-size: 16px; }
+  .pnl dd { font-size: 17px; }
+  .pnl .note { color: var(--dim); font-size: 16px; margin-top: 10px; }
+  .status-ok { color: var(--ok); } .status-bad { color: var(--warn); }
+
+  .lane { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0 28px; height: 70px;
+          align-items: center; }
+  .arr { position: relative; height: 2px; background: var(--accent); transform: scaleX(0);
+         transition: transform 1.2s ease-in-out; margin: 0 12%; }
+  .arr.go { transform: scaleX(1); }
+  .arr.r { transform-origin: left; } .arr.l { transform-origin: right; }
+  .arr::after { content: ""; position: absolute; top: -6px; border: 7px solid transparent; }
+  .arr.r::after { right: -12px; border-left: 12px solid var(--accent); }
+  .arr.l::after { left: -12px; border-right: 12px solid var(--accent); }
+  .arr span { position: absolute; left: 0; right: 0; top: -30px; text-align: center; font-family: var(--mono);
+              font-size: 16px; color: var(--accent); white-space: nowrap; }
+  .arr.warn { background: var(--warn); } .arr.warn span { color: var(--warn); }
+  .arr.r.warn::after { border-left-color: var(--warn); } .arr.l.warn::after { border-right-color: var(--warn); }
+
+  .stepper { display: flex; gap: 8px; margin: 4px 0 14px; flex-wrap: wrap; }
+  .stepper div { font-size: 16px; color: var(--dim); padding: 4px 12px; border-radius: 99px;
+                 border: 1px solid var(--line); }
+  .stepper div.cur { color: var(--text); border-color: var(--accent); }
+  .stepper div.pass { color: var(--ok); } .stepper div.block { color: var(--warn); }
+  .stepper div.fail { color: var(--fail); } .stepper div.skip, .stepper div.pending { opacity: .5; }
+
+  .card { border: 1px solid var(--line); border-radius: 14px; background: var(--panel); padding: 26px 30px;
+          min-height: 230px; }
+  .card .kick { font-size: 16px; color: var(--dim); letter-spacing: .4px; display: flex; gap: 14px; }
+  .card .src { border: 1px solid var(--line); border-radius: 6px; padding: 0 8px; }
+  .card h2 { font-size: 31px; font-weight: 650; margin: 6px 0 8px; }
+  .card p { font-size: 21px; margin: 0 0 20px; color: #c9d4df; }
+  .card .vals { display: grid; grid-template-columns: max-content 1fr; gap: 10px 26px; align-items: baseline; }
+  .card .vals span:nth-child(odd) { color: var(--dim); font-size: 17px; }
+  .card .vals span:nth-child(even) { font-family: var(--mono); font-size: 20px; overflow-wrap: anywhere; cursor: help; }
+  .card.pass { border-color: rgba(63,185,80,.5); } .card.pass h2 { color: var(--ok); }
+  .card.block { border-color: rgba(227,163,65,.55); } .card.block h2 { color: var(--warn); }
+  .card.fail { border-color: rgba(248,81,73,.55); } .card.fail h2 { color: var(--fail); }
+  .card.skip { opacity: .6; }
+  .idle h2 { color: var(--dim); }
+
+  .result { margin-top: 16px; border-radius: 14px; padding: 18px 26px; font-size: 25px; font-weight: 650;
+            border: 1px solid var(--line); }
+  .result small { display: block; font-size: 18px; font-weight: 400; color: var(--dim); margin-top: 2px; }
+  .result.ok { background: var(--ok-bg); border-color: rgba(63,185,80,.5); color: var(--ok); }
+  .result.blocked { background: var(--warn-bg); border-color: rgba(227,163,65,.55); color: var(--warn); }
+  .result.fail { background: var(--fail-bg); border-color: rgba(248,81,73,.55); color: var(--fail); }
+
+  .bar { position: fixed; left: 0; right: 0; bottom: 0; background: #0a0e13; border-top: 1px solid var(--line);
+         display: flex; gap: 12px; align-items: center; padding: 12px 32px; }
+  .bar button { width: auto; margin: 0; font-size: 17px; padding: 9px 20px; }
+  .bar select { background: var(--panel); color: var(--text); border: 1px solid var(--line); border-radius: 8px;
+                font: inherit; font-size: 16px; padding: 8px 10px; }
+  .bar label { color: var(--dim); font-size: 16px; display: flex; gap: 8px; align-items: center; }
+  .wire { margin-left: auto; font-family: var(--mono); font-size: 16px; min-width: 0; max-width: 58%;
+          text-align: right; }
+  .wire div { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: var(--dim); }
+  .wire div.in { color: var(--text); }
+  .wire b { color: var(--accent); font-weight: 400; }
+
+  /* ---------- provisioning station ---------- */
+  .bench { display: grid; grid-template-columns: 360px minmax(0, 1fr); gap: 28px; }
+  @media (max-width: 1100px) { .bench { grid-template-columns: 1fr; } }
+  .line { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; margin-bottom: 22px; }
+  .line div { border: 1px solid var(--line); border-radius: 10px; padding: 10px 14px; color: var(--dim);
+              font-size: 16px; background: var(--panel); }
+  .line div b { display: block; font-size: 13px; letter-spacing: .6px; text-transform: uppercase; font-weight: 600; }
+  .line div.done { border-color: rgba(63,185,80,.5); color: var(--ok); }
+  .line div.cur { border-color: var(--accent); color: var(--text); }
+  .simcard { border: 1px solid var(--line); border-radius: 14px; background: var(--panel); padding: 18px 20px; }
+  .simcard h3 { margin: 0 0 12px; font-size: 14px; letter-spacing: .8px; text-transform: uppercase; color: var(--dim); }
+  .simcard dl { grid-template-columns: auto 1fr; gap: 8px 14px; font-size: 16px; }
+  .simcard dd { font-size: 16px; }
+  .simcard .empty { color: var(--dim); font-size: 16px; }
+  .act { margin-top: 18px; display: grid; gap: 14px; }
+  .act section { border: 1px solid var(--line); border-radius: 12px; padding: 14px 16px; }
+  .act section.locked { opacity: .45; }
+  .act h4 { margin: 0 0 4px; font-size: 16px; }
+  .act p { margin: 0 0 10px; color: var(--dim); font-size: 15px; }
+  .act button { font-size: 16px; justify-content: center; margin: 0; }
+  .act input { width: 100%; background: var(--bg); color: var(--text); border: 1px solid var(--line);
+               border-radius: 8px; padding: 9px 12px; font: inherit; font-size: 16px; margin-bottom: 8px; }
+  .checks { list-style: none; margin: 10px 0 0; padding: 0; display: grid; gap: 6px; font-size: 15px; }
+  .checks li { display: flex; justify-content: space-between; gap: 10px; color: var(--dim); }
+  .checks li b { font-weight: 600; }
+  .checks li.pass b { color: var(--ok); } .checks li.fail b { color: var(--fail); } .checks li.run b { color: var(--accent); }
+  #wt .stage { gap: 0 18px; } #wt .lane { gap: 0 18px; }
+  #wt .pnl { min-height: 190px; padding: 16px 18px; }
+  #wt .pnl .ti { font-size: 18px; }
+
+  table.subs { width: 100%; border-collapse: collapse; font-size: 16px; }
+  .subs th { text-align: left; color: var(--dim); font-weight: 600; font-size: 13px; letter-spacing: .6px;
+             text-transform: uppercase; padding: 10px 12px; border-bottom: 1px solid var(--line); }
+  .subs td { padding: 12px; border-bottom: 1px solid var(--line); }
+  .subs td.mono { font-family: var(--mono); }
+  .subs tr.retired td { color: var(--dim); text-decoration: line-through; }
+  .subs tr.retired td:last-child, .subs tr.retired td:nth-last-child(2) { text-decoration: none; }
+  .subs button { width: auto; margin: 0; padding: 5px 12px; font-size: 14px; }
+  .tag-ok { color: var(--ok); } .tag-bad { color: var(--fail); }
 </style>
 </head>
 <body>
+<div class="simbanner" id="simbanner">Simulated SIM: no board connected. Development only, not a hardware demo.</div>
 <header>
   <h1>Open SIM <span>· an inspectable SIM for private 4G/5G networks</span></h1>
+  <div class="seg" id="viewseg"><button data-view="bench" class="on">Bench</button><button data-view="subs">Subscribers</button><button data-view="console">Console</button></div>
   <span class="pill"><span class="dot" id="dot"></span><span id="conn">connecting…</span></span>
   <div class="stats">
     <span><b id="s-acc">0</b>logins accepted</span>
@@ -100,7 +232,58 @@
   </div>
 </header>
 
-<main>
+<div hidden>
+<svg id="ic-network" viewBox="0 0 24 24"><path d="M12 9v13M8 22h8M9.5 13.5 12 9l2.5 4.5M8.5 17h7"/><path d="M7.8 5.2a6 6 0 0 0 0 7.6M16.2 5.2a6 6 0 0 1 0 7.6M5 2.5a10 10 0 0 0 0 13M19 2.5a10 10 0 0 1 0 13"/><circle cx="12" cy="9" r="1.2"/></svg>
+<svg id="ic-device" viewBox="0 0 24 24"><rect x="6" y="2" width="12" height="20" rx="2.5"/><path d="M10.5 18.5h3"/></svg>
+<svg id="ic-sim" viewBox="0 0 24 24"><path d="M6 2h8l5 5v13a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2z"/><rect x="8" y="10" width="8" height="8" rx="1"/><path d="M12 10v8M8 14h8"/></svg>
+<svg id="ic-attacker" viewBox="0 0 24 24"><path d="M12 9v13M8 22h8M9.5 13.5 12 9l2.5 4.5"/><path d="M7.8 5.2a6 6 0 0 0 0 7.6M16.2 5.2a6 6 0 0 1 0 7.6"/><path d="M3 3l18 18"/></svg>
+</div>
+<div id="benchview" style="max-width:1500px;margin:0 auto;padding:22px 32px 120px">
+  <div class="line" id="line"></div>
+  <div class="error" id="wt-error"></div>
+  <div class="bench">
+    <div>
+      <div class="simcard"><h3>SIM on the bench</h3><div id="simcard"></div></div>
+      <div class="act">
+        <section id="a-detect"><h4>1 · Detect</h4><p>Read the SIM. It answers with its identity and key fingerprint, and says so on its own screen.</p>
+          <button id="st-detect">Detect SIM</button></section>
+        <section id="a-issue"><h4>2 · Issue key</h4><p>The chip makes its own key. Only a sealed copy comes back to the station.</p>
+          <button id="st-issue">Issue new key</button></section>
+        <section id="a-register"><h4>3 · Register</h4><p id="reg-hint">Give the SIM a label and the next subscriber number.</p>
+          <input id="st-label" maxlength="40" placeholder="Label, e.g. Line 3 sensor">
+          <button id="st-register">Register</button></section>
+        <section id="a-verify"><h4>4 · Verify</h4><p>Acceptance test on the chip: one genuine login, three attacks.</p>
+          <button id="st-verify">Run acceptance test</button><ul class="checks" id="checks"></ul></section>
+      </div>
+    </div>
+    <div id="wt">
+      <div class="stage" id="stage"></div>
+      <div class="lane" id="lane"></div>
+      <div class="stepper" id="stepper"></div>
+      <div class="card idle" id="card">
+        <div class="kick">Provisioning station</div>
+        <h2>Start with Detect</h2>
+        <p>Each step of issuing and verifying a SIM plays here. The SIM's own screen shows what the chip did.</p>
+      </div>
+      <div class="result" id="result" hidden></div>
+    </div>
+  </div>
+</div>
+
+<div id="subsview" style="max-width:1500px;margin:0 auto;padding:22px 32px 60px" hidden>
+  <table class="subs"><thead><tr><th>Label</th><th>IMSI</th><th>Key fingerprint</th><th>Issued</th><th>Acceptance test</th><th>SIM's own counts</th><th>Status</th><th></th></tr></thead>
+  <tbody id="subs"></tbody></table>
+  <p class="muted" style="font-size:15px;margin-top:16px">No keys are stored here, only fingerprints. Keys live in the SIM's RAM and in the station's memory, never on disk.</p>
+</div>
+<div class="bar" id="bar">
+  <button id="back">Back</button>
+  <button id="next" class="primary">Next</button>
+  <label><input type="checkbox" id="auto"> Auto-play</label>
+  <select id="speed"><option value="5000">Slow</option><option value="3000">Normal</option><option value="1500">Fast</option></select>
+  <div class="wire" id="wire"><div>wire: nothing sent yet</div></div>
+</div>
+
+<main id="console" hidden>
   <aside>
     <div class="label">Demo</div>
     <button class="primary" data-run="all">Run full demo</button>
@@ -131,7 +314,7 @@
   <section>
     <div class="error" id="error"></div>
     <div class="verdict" id="verdict">
-      <div class="icon" id="v-icon">○</div>
+      <div class="icon" id="v-icon"></div>
       <div><h2 id="v-title">Ready</h2><p id="v-detail">Run the full demo, or pick a step on the left.</p></div>
     </div>
 
@@ -145,7 +328,7 @@
 
 <script>
 const $ = id => document.getElementById(id);
-const ICON = { ok: "✓", blocked: "⛨", fail: "✕" };
+const ICON = { ok: "OK", blocked: "STOP", fail: "ERR" };
 const ORDER = ["identity", "login", "replay", "fake", "wrongkey"];
 let busy = false, logLines = [];
 
@@ -156,12 +339,17 @@ function renderSteps(steps) {
     <div class="step ${s.state}">
       <div class="n">${s.n}</div>
       <div><div class="t">${esc(s.title)}</div><div class="w">${esc(s.what)}</div></div>
-      <div class="b">${s.state === "pass" ? "✓ " : s.state === "fail" ? "✕ " : ""}${esc(s.badge)}</div>
+      <div class="b">${esc(s.badge)}</div>
       ${s.vals.length ? `<div class="v">${s.vals.map(([k, v]) => `<span>${esc(k)}</span><span>${esc(v)}</span>`).join("")}</div>` : ""}
     </div>`).join("");
 }
 
 function renderState(st) {
+  lastState = st;
+  $("simbanner").style.display = st.simulated ? "block" : "none";
+  renderWire(st.wire);
+  if (!wt || !wtBusy) renderWt();
+  renderStation(st.station);
   $("dot").classList.toggle("on", st.connected);
   $("conn").textContent = st.connected ? `Dabao connected · ${st.port}` : "Dabao not connected";
   $("port").textContent = st.port;
@@ -175,6 +363,269 @@ function renderState(st) {
   document.querySelectorAll("[data-run]").forEach(b => b.disabled = busy || !st.connected);
   $("connect").disabled = busy;
 }
+
+
+// ======================= Walkthrough =======================
+let wt = null, wi = 0, wtBusy = false, autoTimer = null, lastState = null;
+const PANEL_KEYS = ["network", "device", "sim"];
+
+function icon(id) { return document.getElementById("ic-" + id).outerHTML.replace(/ id="[^"]+"/, ""); }
+
+function idlePanels(st) {
+  const key = { test: "public 3GPP test key", chip: "made inside the chip" }[st.sim.key] || "—";
+  return {
+    network: { title: "Private network", sub: "Authentication centre (HSS / UDM)", fp: st.net_fp || "—", attacker: false },
+    device: { title: "Device", sub: "Raspberry Pi 4B: modem and phone", status: "No service" },
+    sim: { title: "SIM", sub: "Baochip-1x on the Dabao board", fp: st.sim.fp || "—", origin: key },
+  };
+}
+
+function renderPanels(p, active) {
+  const net = p.network, dev = p.device, sim = p.sim;
+  const stCls = /Registered|installed/.test(dev.status) ? "status-ok" : /rejected|failed|not present/i.test(dev.status) ? "status-bad" : "";
+  $("stage").innerHTML = `
+    <div class="pnl ${net.attacker ? "attacker" : ""} ${active === "network" ? "active" : ""}">
+      <div class="hd">${icon(net.attacker ? "attacker" : "network")}<div><div class="ti">${esc(net.title)}</div><div class="sb">${esc(net.sub)}</div></div></div>
+      <dl><dt>Key</dt><dd>${esc(net.fp)}</dd></dl>
+      <div class="note">${net.attacker ? "Does not hold the SIM's key." : "Shared secret. Never transmitted."}</div>
+    </div>
+    <div class="pnl ${active === "device" ? "active" : ""}">
+      <div class="hd">${icon("device")}<div><div class="ti">${esc(dev.title)}</div><div class="sb">${esc(dev.sub)}</div></div></div>
+      <dl><dt>Status</dt><dd class="${stCls}">${esc(dev.status)}</dd></dl>
+      <div class="note">Relays messages. Holds no key.</div>
+    </div>
+    <div class="pnl ${active === "sim" ? "active" : ""}">
+      <div class="hd">${icon("sim")}<div><div class="ti">${esc(sim.title)}</div><div class="sb">${esc(sim.sub)}</div></div></div>
+      <dl><dt>Key</dt><dd>${esc(sim.fp)}</dd><dt>Origin</dt><dd>${esc(sim.origin)}</dd></dl>
+      <div class="note">Shared secret. Never transmitted.</div>
+    </div>`;
+}
+
+function renderArrow(a, warn) {
+  const lane = $("lane");
+  lane.innerHTML = "";
+  if (!a) return;
+  const i = PANEL_KEYS.indexOf(a.frm), j = PANEL_KEYS.indexOf(a.to);
+  const lo = Math.min(i, j), hi = Math.max(i, j);
+  const el = document.createElement("div");
+  el.className = `arr ${j > i ? "r" : "l"} ${warn ? "warn" : ""}`;
+  // span from the middle of one panel to the middle of the other
+  el.style.gridColumn = `${lo + 1} / ${hi + 2}`;
+  el.style.margin = "0 16%";
+  el.innerHTML = `<span>${esc(a.label)}</span>`;
+  lane.appendChild(el);
+  requestAnimationFrame(() => requestAnimationFrame(() => el.classList.add("go")));
+}
+
+function renderWire(wire) {
+  if (!wire || !wire.length) return;
+  const last = wire.slice(-2);
+  $("wire").innerHTML = last.map(w =>
+    `<div class="${w.dir === "<" ? "in" : ""}" title="${esc(w.text)}"><b>${w.dir === ">" ? "&gt;" : "&lt;"}</b> ${esc(w.text)}</div>`).join("");
+}
+
+function renderWt() {
+  const btns = document.querySelectorAll("[data-wt]");
+  btns.forEach(b => { b.classList.toggle("on", wt && b.dataset.wt === wt.name); b.disabled = wtBusy || !(lastState && lastState.connected); });
+  $("back").disabled = wtBusy || !wt || wi === 0;
+  $("next").disabled = wtBusy || !wt || wi >= wt.steps.length - 1;
+  if (!wt) {
+    if (lastState) renderPanels(idlePanels(lastState), null);
+    $("stepper").innerHTML = ""; $("result").hidden = true; $("lane").innerHTML = "";
+    $("card").className = "card idle";
+    $("card").innerHTML = `<div class="kick">Provisioning station</div><h2>${station && station.sim ? "SIM detected" : "Start with Detect"}</h2>
+      <p>Issuing a key and the acceptance test play here step by step. The SIM's own screen shows what the chip did.</p>`;
+    return;
+  }
+  const s = wt.steps[wi], n = wt.steps.length;
+  renderPanels(wt.panels, s.active);
+  $("stepper").innerHTML = wt.steps.map((x, k) =>
+    `<div class="${k === wi ? "cur" : ""} ${k <= wi ? x.state : "pending"}">${k + 1} ${esc(x.title)}</div>`).join("");
+  const SRC = { network: wt.panels.network.attacker ? "From the attacker" : "From the network (Pi)",
+                device: "Device: sent to the chip now", sim: "From the SIM (chip)" };
+  const card = $("card");
+  card.className = "card " + s.state;
+  card.innerHTML = `
+    <div class="kick"><span>Step ${wi + 1} of ${n}</span><span class="src">${esc(SRC[s.source] || s.source)}</span></div>
+    <h2>${esc(s.title)}</h2>
+    <p>${esc(s.sentence)}</p>
+    <div class="vals">${s.values.map(v => `<span>${esc(v.label)}</span><span title="${esc(v.full)}">${esc(v.value)}</span>`).join("")}</div>
+    ${wt.notes.length && wi === 0 ? `<p style="margin-top:16px;font-size:17px;color:var(--dim)">${esc(wt.notes.join(" "))}</p>` : ""}`;
+  const r = wt.result;
+  $("result").hidden = !(r && wi === n - 1);
+  if (r) { $("result").className = "result " + r.tone; $("result").innerHTML = `${esc(r.text)}<small>${esc(r.detail)}</small>`; }
+}
+
+async function wtCall(path) {
+  const r = await api(path, "POST");
+  renderWire(r.wire);
+  if (r.error) { $("wt-error").style.display = "block"; $("wt-error").textContent = r.error; return null; }
+  $("wt-error").style.display = "none";
+  return r;
+}
+
+async function wtStart(name) {
+  if (wtBusy) return;
+  stopAuto(); wtBusy = true; renderWt();
+  try {
+    const v = await wtCall("/api/wt/prepare/" + name);
+    if (v) { wt = v; wi = 0; }
+  } finally { wtBusy = false; renderWt(); if (wt) renderArrow(wt.steps[0].arrow, wt.panels.network.attacker); }
+  if ($("auto").checked) scheduleAuto();
+}
+
+async function wtNext() {
+  if (wtBusy || !wt || wi >= wt.steps.length - 1) return false;
+  wtBusy = true; renderWt();
+  try {
+    if (wi + 1 === wt.send_at && !wt.sent) {
+      const v = await wtCall("/api/wt/send");
+      if (!v) return false;
+      wt = v;
+    }
+    wi++;
+  } finally {
+    wtBusy = false; renderWt();
+    const s = wt && wt.steps[wi];
+    if (s) renderArrow(s.arrow, wt.panels.network.attacker && s.active !== "sim");
+    renderStation();
+  }
+  return true;
+}
+
+function wtBack() { if (wtBusy || !wt || wi === 0) return; stopAuto(); wi--; renderWt(); renderArrow(wt.steps[wi].arrow, wt.panels.network.attacker); }
+
+function stopAuto() { clearTimeout(autoTimer); autoTimer = null; }
+function scheduleAuto() {
+  stopAuto();
+  if (!$("auto").checked || !wt || wi >= wt.steps.length - 1) return;
+  autoTimer = setTimeout(async () => { if (await wtNext()) scheduleAuto(); }, +$("speed").value);
+}
+
+document.querySelectorAll("[data-wt]").forEach(b => b.addEventListener("click", () => wtStart(b.dataset.wt)));
+$("next").addEventListener("click", async () => { stopAuto(); await wtNext(); if ($("auto").checked) scheduleAuto(); });
+$("back").addEventListener("click", wtBack);
+$("auto").addEventListener("change", () => $("auto").checked ? scheduleAuto() : stopAuto());
+$("speed").addEventListener("change", scheduleAuto);
+document.addEventListener("keydown", e => {
+  if ($("benchview").hidden || e.target.tagName === "SELECT" || e.target.tagName === "INPUT") return;
+  if (e.key === "ArrowRight" || e.key === " ") { e.preventDefault(); stopAuto(); wtNext(); }
+  if (e.key === "ArrowLeft") { e.preventDefault(); wtBack(); }
+});
+
+function setView(v) {
+  document.querySelectorAll("#viewseg button").forEach(b => b.classList.toggle("on", b.dataset.view === v));
+  $("benchview").hidden = $("bar").hidden = v !== "bench";
+  $("subsview").hidden = v !== "subs";
+  $("console").hidden = v !== "console";
+}
+document.querySelectorAll("#viewseg button").forEach(b => b.addEventListener("click", () => setView(b.dataset.view)));
+
+
+// ======================= Provisioning station =======================
+let station = null, stBusy = false;
+const STAGES = [["Detect", "read the SIM"], ["Issue key", "born in the chip"], ["Register", "subscriber number"], ["Verify", "acceptance test"]];
+
+async function post(path, body) {
+  const res = await fetch(path, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body || {}) });
+  return res.json();
+}
+
+function showStErr(msg) { $("wt-error").style.display = msg ? "block" : "none"; $("wt-error").textContent = msg || ""; }
+
+function renderStation(v) {
+  if (v) station = v;
+  const st = station, conn = lastState && lastState.connected, busy = stBusy || wtBusy;
+  if (!st) return;
+  $("line").innerHTML = STAGES.map(([t, d], i) =>
+    `<div class="${i < st.stage ? "done" : i === st.stage ? "cur" : ""}"><b>${i + 1} · ${t}</b>${i < st.stage ? "done" : d}</div>`).join("");
+  const sim = st.sim;
+  $("simcard").innerHTML = !sim ? `<div class="empty">No SIM detected yet. Plug in the Dabao and press Detect.</div>` : `
+    <dl>
+      <dt>Label</dt><dd>${esc(sim.label || "not registered")}</dd>
+      <dt>IMSI</dt><dd>${esc(imsiFmt(sim.imsi))}</dd>
+      <dt>Key</dt><dd>${esc(sim.fp)}</dd>
+      <dt>Key origin</dt><dd>${sim.key === "chip" ? "made inside the chip" : "public 3GPP test key"}</dd>
+      <dt>Station holds key</dt><dd>${sim.key_held ? "yes (memory only)" : "no"}</dd>
+      <dt>Acceptance test</dt><dd class="${(sim.result || "").startsWith("PASSED") ? "tag-ok" : sim.result ? "tag-bad" : ""}">${esc(sim.result || "not run")}</dd>
+    </dl>`;
+  const lock = (id, on) => $(id).classList.toggle("locked", !on);
+  lock("a-detect", true); lock("a-issue", st.stage >= 1); lock("a-register", st.stage >= 2); lock("a-verify", st.stage >= 3);
+  $("st-detect").disabled = busy || !conn;
+  $("st-issue").disabled = busy || !conn || st.stage < 1;
+  $("st-register").disabled = busy || !conn || st.stage < 2;
+  $("st-label").disabled = busy || st.stage < 2;
+  $("st-verify").disabled = busy || !conn || st.stage < 3;
+  $("reg-hint").textContent = sim && sim.registered ? `Registered as ${imsiFmt(sim.imsi)}. Change the label and Register again to rename.`
+    : `Gives the SIM the next subscriber number: ${imsiFmt(st.next_imsi)}.`;
+  const running = wt && wt.name;
+  $("checks").innerHTML = st.verify ? st.verify.checks.map(c => {
+    const cls = c.ok === true ? "pass" : c.ok === false ? "fail" : (running === c.name && !st.verify.done ? "run" : "");
+    const word = c.ok === true ? "PASS" : c.ok === false ? "FAIL" : cls === "run" ? "running" : "";
+    return `<li class="${cls}"><span>${esc(c.label)}</span><b>${word}</b></li>`;
+  }).join("") : "";
+  $("subs").innerHTML = st.rows.length ? st.rows.map(r => `
+    <tr class="${r.status}">
+      <td>${esc(r.label)}</td><td class="mono">${esc(imsiFmt(r.imsi))}</td><td class="mono">${esc(r.fp)}</td>
+      <td>${esc(r.issued)}</td>
+      <td class="${(r.result || "").startsWith("PASSED") ? "tag-ok" : r.result ? "tag-bad" : ""}">${esc(r.result || "not run")}${r.checked ? `<br><span class="muted">${esc(r.checked)}</span>` : ""}</td>
+      <td class="mono">${esc(r.chip_counts || "")}</td>
+      <td>${esc(r.status)}</td>
+      <td>${r.status === "active" ? `<button data-retire="${esc(r.imsi)}">Retire</button>` : ""}</td>
+    </tr>`).join("") : `<tr><td colspan="8" class="muted">No SIMs issued yet.</td></tr>`;
+  document.querySelectorAll("[data-retire]").forEach(b => b.onclick = () => stRun(() => post("/api/station/retire/" + b.dataset.retire)));
+}
+
+function imsiFmt(i) { return i && i.length === 15 ? `${i.slice(0, 3)} ${i.slice(3, 5)} ${i.slice(5)}` : (i || "—"); }
+
+async function stRun(fn) {
+  if (stBusy || wtBusy) return null;
+  stBusy = true; renderStation();
+  try {
+    const r = await fn();
+    renderWire(r.wire);
+    showStErr(r.error);
+    if (r.station) renderStation(r.station);
+    return r.error ? null : r;
+  } finally { stBusy = false; renderStation(); }
+}
+
+function waitPlayerEnd() {
+  return new Promise(resolve => {
+    const t = setInterval(() => { if (!wtBusy && wt && wi >= wt.steps.length - 1) { clearInterval(t); resolve(); } }, 200);
+  });
+}
+
+async function playScenario(name) {
+  $("auto").checked = true;  // the station plays each step at the chosen speed; untick to step by hand
+  await wtStart(name);
+  if (!wt || wt.name !== name) return false;
+  await waitPlayerEnd();
+  return true;
+}
+
+$("st-detect").addEventListener("click", async () => {
+  const r = await stRun(() => post("/api/station/detect"));
+  if (r) { wt = null; renderWt(); }
+});
+$("st-issue").addEventListener("click", async () => {
+  stBusy = true; renderStation();
+  try { await playScenario("provision"); } finally { stBusy = false; }
+  await refresh();
+});
+$("st-register").addEventListener("click", () => stRun(() => post("/api/station/register", { label: $("st-label").value })));
+$("st-verify").addEventListener("click", async () => {
+  if (!(await stRun(() => post("/api/station/verify/start")))) return;
+  stBusy = true; renderStation();
+  try {
+    for (const c of ["login", "fake", "replay", "wrongkey"]) {
+      if (!(await playScenario(c))) break;
+      await refresh();
+      await new Promise(r => setTimeout(r, 1200));
+    }
+  } finally { stBusy = false; }
+  await stRun(() => post("/api/station/verify/finish"));
+});
 
 function showError(msg) { $("error").style.display = msg ? "block" : "none"; $("error").textContent = msg || ""; }
 
@@ -221,7 +672,7 @@ document.querySelectorAll("[data-run]").forEach(b => b.addEventListener("click",
   if (b.dataset.run !== "all") return run(b.dataset.run);
   for (const name of ORDER) {
     if (!(await run(name))) break;
-    await new Promise(r => setTimeout(r, 1500));  // time to read the SIM's own screen
+    await new Promise(r => setTimeout(r, 4000));  // time to read the SIM's own screen
   }
 })));
 $("connect").addEventListener("click", () => guard(async () => renderState(await api("/api/connect", "POST"))));
@@ -231,7 +682,8 @@ api("/api/state").then(st => {
   if (st.last) renderResult(st.last);  // a page reload keeps the last result
   renderState(st);
 });
-setInterval(() => { if (!busy) refresh(); }, 5000);
+setInterval(() => { if (!busy && !wtBusy) refresh(); }, 5000);
+setView("bench");
 </script>
 </body>
 </html>
