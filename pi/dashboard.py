@@ -27,14 +27,18 @@ SCENARIOS = {
     "replay": ("blocked", "An old, recorded challenge was sent again. The SIM refused it and asked to resync."),
     "fake": ("blocked", "A fake network forged the challenge's MAC. The SIM refused to answer."),
     "wrongkey": ("blocked", "This network does not hold the SIM's key, so it cannot prove itself. The SIM refused."),
+    "provision": ("ok", "The chip made a new key with its own random generator. Only a fingerprint and a sealed copy for the operator left the chip."),
+    "testkey": ("ok", "The SIM is back on the public 3GPP test key."),
 }
+NO_STEPS = {"identity", "testkey"}
 
 
 def parse_info(line: str) -> dict:
-    """'IMSI 0010… KI_FP 7d2ed9 SQN 00000000000A' -> dict."""
+    """'IMSI 0010… KI_FP 1a2b3c SQN 00000000000A KEY test' -> dict."""
     p = line.split()
     d = dict(zip(p[0::2], p[1::2]))
-    return dict(imsi=d.get("IMSI"), fp=d.get("KI_FP"), sqn=int(d["SQN"], 16) if "SQN" in d else None)
+    return dict(imsi=d.get("IMSI"), fp=d.get("KI_FP"), sqn=int(d["SQN"], 16) if "SQN" in d else None,
+                key=d.get("KEY"))
 
 
 class Board:
@@ -53,6 +57,8 @@ class Board:
     def _open(self):
         self.link = SimLink(self.port)
         self.sim = parse_info(self.link.info())
+        if self.sim.get("key") == "test" and self.sim.get("fp") != self.net.k_fp:
+            self.net = Network()  # the chip rebooted and forgot its own key: follow it
         self.demo = Demo(self.link, self.net)
 
     def _close(self):
@@ -105,6 +111,7 @@ class Board:
             self.demo.auth = None
             try:
                 r = getattr(self.demo, name)()
+                self.net = self.demo.net  # provision / testkey install a new key
                 self.sim = parse_info(self.link.info())
             except (SimError, serial.SerialException, OSError) as e:
                 self._close()
@@ -113,8 +120,8 @@ class Board:
             tone, detail = SCENARIOS[name]
             if not r["ok"]:
                 tone, detail = "fail", "Unexpected result: see the wire log."
-            self.stats[{"ok": "accepted", "blocked": "blocked", "fail": "failed"}[tone]] += name != "identity"
-            r.update(name=name, tone=tone, detail=detail, steps=steps(self.demo.auth) if name != "identity" else None)
+            self.stats[{"ok": "accepted", "blocked": "blocked", "fail": "failed"}[tone]] += name not in NO_STEPS
+            r.update(name=name, tone=tone, detail=detail, steps=steps(self.demo.auth) if name not in NO_STEPS else None)
             self.last = r
             return r
 

@@ -2,6 +2,10 @@
 
 It knows the subscriber's key (like a real operator does), builds challenges
 (RAND + AUTN), checks the SIM's answer (RES) and handles resync (AUTS).
+
+Key lifecycle: after `sim provision` the chip sends its new key only SEALED with the
+operator's transport key. `Network.from_provision()` unseals it, checks the fingerprint,
+and keeps the key in memory only, as an operator's authentication centre would.
 """
 import os
 
@@ -14,6 +18,10 @@ TEST_K = bytes.fromhex("465b5ce8b199b49faa5f0a2ee238a6bc")
 TEST_OP = bytes.fromhex("cdc202d5123e20f62b6d676ac72cb318")
 AMF = bytes.fromhex("8000")  # "separation bit" set, as for 4G
 
+# DEMO transport key, same as DEMO_TRANSPORT_KEY in src/cmds/sim_cmd/keys.rs.
+# Public in this repo, so it protects nothing here; a real operator keeps its own secret.
+DEMO_TRANSPORT_KEY = b"OpenSIM-demo-KT1"
+
 
 def _aes_ecb(key: bytes, block: bytes, decrypt=False) -> bytes:
     c = Cipher(algorithms.AES(key), modes.ECB())
@@ -24,6 +32,24 @@ def _aes_ecb(key: bytes, block: bytes, decrypt=False) -> bytes:
 def fingerprint(key: bytes) -> str:
     """Key check value: first 3 bytes of AES_K(0^16), as 6 hex. Reveals no key bits."""
     return _aes_ecb(key, bytes(16))[:3].hex()
+
+
+class ProvisionError(Exception):
+    pass
+
+
+def unseal(line: str, transport_key: bytes = DEMO_TRANSPORT_KEY) -> bytes:
+    """'PROV KI_FP <fp> SEALED <32 hex>' -> the SIM's new key, after checking its fingerprint."""
+    p = line.split()
+    if len(p) != 5 or p[0] != "PROV" or p[1] != "KI_FP" or p[3] != "SEALED":
+        raise ProvisionError(f"unexpected provision reply: {line!r}")
+    sealed = bytes.fromhex(p[4])
+    if len(sealed) != 16:
+        raise ProvisionError("sealed key must be 16 bytes")
+    ki = _aes_ecb(transport_key, sealed, decrypt=True)
+    if fingerprint(ki) != p[2]:
+        raise ProvisionError("fingerprint mismatch: wrong transport key or damaged reply")
+    return ki
 
 
 def sqn_bytes(n: int) -> bytes:
@@ -45,6 +71,11 @@ class Network:
         self.m = Milenage(k, op=op)
         self.k_fp = fingerprint(k)
         self.sqn = sqn  # last SQN we used for this subscriber
+
+    @classmethod
+    def from_provision(cls, line: str) -> "Network":
+        """Install the key the SIM just made (new subscriber key: SQN starts again at 0)."""
+        return cls(k=unseal(line))
 
     def challenge(self, sqn: int = None, rand: bytes = None) -> Challenge:
         """New challenge with the next SQN (or a given one)."""

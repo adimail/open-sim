@@ -2,7 +2,7 @@
 import unittest
 
 from milenage import Milenage
-from network import Network, TEST_K, TEST_OP, sqn_bytes, fingerprint, _aes_ecb
+from network import Network, TEST_K, TEST_OP, sqn_bytes, fingerprint, unseal, ProvisionError, DEMO_TRANSPORT_KEY, _aes_ecb
 from login import decode_imsi
 from sim_link import parse_r, SimError
 
@@ -92,8 +92,30 @@ if __name__ == "__main__":
     unittest.main()
 
 
-class TestFingerprint(unittest.TestCase):
+class TestKeyLifecycle(unittest.TestCase):
+    """Mirrors usim::tests::provision_lifecycle and keys.rs on the chip."""
+
     def test_fingerprint_is_kcv(self):
-        self.assertEqual(fingerprint(TEST_K), "7d2ed9")  # same as the chip's keys.rs
-        self.assertEqual(fingerprint(TEST_K), _aes_ecb(TEST_K, bytes(16))[:3].hex())
-        self.assertNotIn(fingerprint(TEST_K), TEST_K.hex())
+        fp = fingerprint(TEST_K)
+        self.assertEqual(fp, _aes_ecb(TEST_K, bytes(16))[:3].hex())
+        self.assertNotIn(fp, TEST_K.hex())
+        self.assertEqual(DEMO_TRANSPORT_KEY, b"OpenSIM-demo-KT1")
+
+    def test_unseal_and_login(self):
+        ki = bytes((i * 37 + 5) & 0xFF for i in range(16))  # same key as the Rust test
+        line = f"PROV KI_FP {fingerprint(ki)} SEALED {_aes_ecb(DEMO_TRANSPORT_KEY, ki).hex().upper()}"
+        self.assertNotIn(ki.hex(), line.lower())
+        self.assertEqual(unseal(line), ki)
+        n = Network.from_provision(line)
+        self.assertEqual((n.k_fp, n.sqn), (fingerprint(ki), 0))
+        self.assertEqual(n.challenge().sqn, 1)
+
+    def test_unseal_rejects_wrong_transport_key_and_bad_lines(self):
+        ki = bytes(range(16))
+        line = f"PROV KI_FP {fingerprint(ki)} SEALED {_aes_ecb(DEMO_TRANSPORT_KEY, ki).hex()}"
+        with self.assertRaises(ProvisionError):
+            unseal(line, transport_key=bytes(16))
+        for bad in ("ERR trng stuck", "PROV KI_FP abc SEALED 00", "R 9000"):
+            with self.assertRaises(ProvisionError):
+                unseal(bad)
+

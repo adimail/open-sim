@@ -1,12 +1,22 @@
-//! Key fingerprint for the SIM key (Ki).
+//! Key lifecycle helpers: fingerprint and sealing of the SIM key (Ki).
 //! Pure: no Xous/hardware deps, only the `aes` crate (hardware AES on the chip),
 //! so it is unit-tested on the laptop.
 //!
 //! - **Fingerprint = key check value (KCV)**: the first 3 bytes of AES_K(0^16).
 //!   It identifies a key without revealing any of its bits (banks and HSMs use the same trick).
+//! - **Sealing**: a fresh Ki leaves the chip only encrypted with the operator's
+//!   *transport key* (KT), the way SIM factories hand keys to operators in an encrypted
+//!   "output file". Only the operator's authentication centre can unseal it.
 
 use aes::Aes128;
 use aes::cipher::{BlockEncrypt, KeyInit, generic_array::GenericArray};
+
+/// DEMO transport key, shared by the SIM build and the demo network (`pi/network.py`).
+/// It is public in this repo, so it protects nothing here; a real deployment would load
+/// the operator's own KT into the chip's key store at personalisation.
+pub const DEMO_TRANSPORT_KEY: [u8; 16] = [
+    0x4f, 0x70, 0x65, 0x6e, 0x53, 0x49, 0x4d, 0x2d, 0x64, 0x65, 0x6d, 0x6f, 0x2d, 0x4b, 0x54, 0x31,
+]; // ASCII "OpenSIM-demo-KT1"
 
 fn aes(key: &[u8; 16], block: &[u8; 16]) -> [u8; 16] {
     let c = Aes128::new(GenericArray::from_slice(key));
@@ -29,6 +39,12 @@ pub fn fingerprint(key: &[u8; 16]) -> String {
     format!("{:02x}{:02x}{:02x}", k[0], k[1], k[2])
 }
 
+/// Seal Ki for the operator: AES_KT(Ki) (one block, as in SIM output files).
+pub fn seal(transport_key: &[u8; 16], ki: &[u8; 16]) -> [u8; 16] { aes(transport_key, ki) }
+
+/// All bytes identical (e.g. all 00 / all ff) = broken TRNG: refuse to use it as a key.
+pub fn looks_stuck(ki: &[u8; 16]) -> bool { ki.iter().all(|&b| b == ki[0]) }
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -36,6 +52,11 @@ mod tests {
     const TEST_K: [u8; 16] = [
         0x46, 0x5b, 0x5c, 0xe8, 0xb1, 0x99, 0xb4, 0x9f, 0xaa, 0x5f, 0x0a, 0x2e, 0xe2, 0x38, 0xa6, 0xbc,
     ];
+
+    #[test]
+    fn transport_key_is_the_documented_ascii() {
+        assert_eq!(&DEMO_TRANSPORT_KEY, b"OpenSIM-demo-KT1");
+    }
 
     #[test]
     fn fingerprint_is_kcv_and_reveals_no_key_bytes() {
@@ -51,4 +72,17 @@ mod tests {
         );
     }
 
+    #[test]
+    fn seal_is_aes_under_transport_key() {
+        let sealed = seal(&DEMO_TRANSPORT_KEY, &TEST_K);
+        assert_ne!(sealed, TEST_K);
+        assert_eq!(sealed, aes(&DEMO_TRANSPORT_KEY, &TEST_K));
+    }
+
+    #[test]
+    fn stuck_detection() {
+        assert!(looks_stuck(&[0u8; 16]));
+        assert!(looks_stuck(&[0xffu8; 16]));
+        assert!(!looks_stuck(&TEST_K));
+    }
 }

@@ -113,11 +113,15 @@
     <button data-run="replay">Replay <small>old challenge</small></button>
     <button data-run="fake">Fake network <small>forged MAC</small></button>
     <button data-run="wrongkey">Wrong key <small>impostor</small></button>
+    <div class="label">Key lifecycle</div>
+    <button data-run="provision">New key from chip <small>TRNG</small></button>
+    <button data-run="testkey">Back to test key <small>3GPP</small></button>
 
     <div class="label">SIM · Dabao</div>
     <dl>
       <dt>IMSI</dt><dd id="imsi">—</dd>
       <dt>Key</dt><dd id="fp">—</dd>
+      <dt>Key origin</dt><dd id="korigin">—</dd>
       <dt>SQN accepted</dt><dd id="sqn">—</dd>
     </dl>
     <p class="muted">The key is never shown. The fingerprint is a key check value (AES of zeros): it identifies the key without revealing any of it.</p>
@@ -163,6 +167,7 @@ function renderState(st) {
   $("port").textContent = st.port;
   $("imsi").textContent = st.sim.imsi || "—";
   $("fp").textContent = st.sim.fp || "—";
+  $("korigin").textContent = { test: "public 3GPP test key", chip: "made inside the chip" }[st.sim.key] || "—";
   $("sqn").textContent = st.sim.sqn ?? "—";
   $("s-acc").textContent = st.stats.accepted;
   $("s-blk").textContent = st.stats.blocked;
@@ -182,7 +187,7 @@ function renderResult(r) {
   if (r.steps) renderSteps(r.steps);
   logLines.push(`<div class="h">${esc(r.title)}</div>`);
   for (const line of r.log) {
-    const cls = /refused|blocked|failure/i.test(line) ? "x" : /OK|matches/.test(line) ? "r" : "";
+    const cls = /refused|blocked|failure|mismatch/i.test(line) ? "x" : /OK|matches|installed/.test(line) ? "r" : "";
     logLines.push(`<div class="${cls}">  ${esc(line)}</div>`);
   }
   logLines.push(`<div class="${r.tone === "fail" ? "e" : r.tone === "ok" ? "r" : "x"}">  → ${esc(r.verdict)}</div>`);

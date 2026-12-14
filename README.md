@@ -39,8 +39,35 @@ Built for the CrossBar Dabao Open Hardware hackathon. Background and motivation:
 | **Replay attack** | A recorded challenge is sent again | `DC 0E <AUTS>`: sync failure | `REPLAY BLOCKED` |
 | **Fake network** | MAC in AUTN is forged | `98 62`: authentication error | `FAKE NETWORK BLOCKED` |
 | **Wrong key** | An impostor network without the SIM's key | `98 62` | `FAKE NETWORK BLOCKED` |
+| **New key from chip** | The chip makes its own key; the network installs it from a sealed copy, then logs in with it | `PROV KI_FP <fp> SEALED <…>`, then `DB 08 …` | `NEW KEY made in chip` |
 
-**The secret key never leaves the chip.** The dashboard shows only its fingerprint (`7d2ed9`).
+**The secret key is never shown or sent in the clear.** The dashboard shows only its fingerprint (`7d2ed9` for the test key).
+
+---
+
+## Key lifecycle: born in the chip, never shown
+
+A private network needs to give each SIM a secret key and keep a copy in its authentication centre (the server that checks logins). Usually a SIM factory makes the keys and sends the operator an encrypted file. Open SIM lets **the SIM make its own key**:
+
+```
+ 1. BORN     sim provision    The chip's hardware random generator (TRNG) makes a fresh 128-bit key.
+                              It stays in the chip's RAM.
+ 2. SEALED   PROV KI_FP 1a2b3c SEALED 9F…   The key leaves only encrypted with the operator's
+                              transport key (AES), plus its fingerprint. Never in the clear.
+ 3. INSTALLED                 The network unseals it, checks the fingerprint matches, and keeps it
+                              in its authentication centre.
+ 4. PROVEN                    A login with the new key succeeds; the old key is now refused.
+ 5. RETIRED  sim test-key     (or a reboot) The key is gone: it was only ever in RAM.
+```
+
+| Rule | How |
+|---|---|
+| The key is made where it's used | Hardware TRNG on the Baochip, not on a PC |
+| The plain key never crosses the wire | Only `AES(transport key, Ki)` leaves, one block, like a SIM factory's output file |
+| The fingerprint reveals nothing | It's a **key check value**: the first 3 bytes of `AES(Ki, 000…0)`, the way banks and hardware security modules identify keys. (The old `first 4 … last 4` hex showed 32 bits of the key.) |
+| A broken random generator is caught | An all-same output (e.g. all `00`) is refused: `ERR trng stuck` |
+
+Run it: dashboard **New key from chip**, or `python3 login.py provision` (and `testkey` to go back).
 
 The dashboard also shows **"Inside the SIM"**: the five steps of each authentication (challenge → unmask SQN → is this our network? → is the challenge new? → answer), with the step that stopped an attack marked in red.
 
@@ -50,9 +77,10 @@ The dashboard also shows **"Inside the SIM"**: the five steps of each authentica
 
 **On the chip** (`src/cmds/sim_cmd/`, Rust on the Xous OS):
 - `milenage.rs`: 3GPP TS 35.206 Milenage (f1, f1\*, f2–f5, f5\*), using the Baochip's **hardware AES**.
+- `keys.rs`: key check value (fingerprint) and sealing of a new key for the operator.
 - `usim.rs`: a small USIM: read-only files (MF `3F00`, EF_ICCID `2FE2`, EF_IMSI `6F07`), APDUs SELECT `A4` / READ BINARY `B0` / AUTHENTICATE `88`, MAC check, SQN replay check, AUTS resync.
 - `sim_cmd.rs`: the `sim` console command, and the verdict on the OLED (`oled.rs`, SSD1306 128×64 on I2C, PB11/PB12).
-- `trng_cmd.rs`: `trng key` makes a fresh 128-bit key from the chip's hardware random-number generator.
+- `sim_cmd.rs` also runs `sim provision`: 128 bits from the chip's hardware TRNG become the SIM's new key.
 
 **On the Pi** (`pi/`, Python):
 - `network.py` + `milenage.py`: the operator's authentication centre: builds challenges with a fresh SQN, checks RES, verifies resync tokens.
@@ -64,9 +92,11 @@ The dashboard also shows **"Inside the SIM"**: the five steps of each authentica
 
 | Send | Reply |
 |---|---|
-| `sim info` | `IMSI 001010000000001 KI_FP 7d2ed9 SQN 000000000003` |
+| `sim info` | `IMSI 001010000000001 KI_FP 7d2ed9 SQN 000000000003 KEY test` (`KEY chip` after `sim provision`) |
 | `sim apdu <hex>` | `R <data> <SW>` or `R <SW>` (uppercase hex) |
 | `sim reset-sqn` | `OK` |
+| `sim provision` | `PROV KI_FP <6 hex> SEALED <32 hex>`: new key from the TRNG, sealed for the operator |
+| `sim test-key` | `OK`: back to the public test key |
 | bad input | `ERR bad hex` |
 
 ---
@@ -85,8 +115,8 @@ Both implementations (chip Rust and Pi Python) reproduce **3GPP TS 35.208 Test S
 | f5 (AK) / f5\* (AK\*) | `aa689c648370` / `451e8beca43b` |
 
 - **On the real chip** with its hardware AES, this challenge returns exactly `DB08 A54211D5E3BA50BF 10 B40BA9A3…F8CB 10 F769BCD7…3441`.
-- **Laptop tests:** `cd host-tests && cargo test`: 17/17 (the chip's own source files, compiled for the laptop).
-- **Python tests:** `cd pi && python3 -m unittest test_offline`: 11/11, including "Python AUTN = Rust AUTN".
+- **Laptop tests:** `cd host-tests && cargo test`: 22/22 (the chip's own source files, compiled for the laptop), including the full key lifecycle.
+- **Python tests:** `cd pi && python3 -m unittest test_offline`: 14/14, including "Python AUTN = Rust AUTN" and unsealing a chip-made key.
 - **Stress:** 10 rounds of login + replay + fake on the chip, all correct, 30 OLED updates.
 
 ---
@@ -122,8 +152,10 @@ Everything in `pi/` also runs on a laptop: `python login.py --port COM8 all` (Wi
 
 ## Honest limits
 
-- **Developer-mode board.** Keys are the **public 3GPP test values**, compiled into the app. Production would provision a fresh key from the TRNG into the Baochip's key store.
-- **RAM only.** SQN resets when the chip restarts (the network resyncs automatically). Nothing is written to ReRAM, the key store or one-way counters.
+- **Developer-mode board.** At boot the key is the **public 3GPP test value**. `sim provision` replaces it with a key the chip makes itself.
+- **Demo transport key.** The key that seals a new SIM key (`OpenSIM-demo-KT1`) is public in this repo, so here it protects nothing. A real operator would load its own transport key into the chip's key store, or use a key exchange.
+- **RAM only.** A chip-made key and the SQN are lost when the chip restarts (the network resyncs automatically). Nothing is written to ReRAM, the key store or one-way counters.
+- **One process.** Today the key lives in the shell app's process. Moving it into its own Xous server (MMU isolation) is the next step.
 - **USB, not the SIM wire.** The Pi talks to the SIM over USB serial with the **same APDUs** a phone sends over the ISO 7816 contacts. Driving the real SIM wire with the chip's BIO pin-processors is the next step.
 - **The demo network knows the key.** Like a real operator's authentication centre, the Pi holds a copy of K to build challenges. In real life that copy lives in the operator's data centre, not in the phone.
 - **USB console pacing.** The Xous USB console at this revision freezes if long lines arrive in one burst, so `sim_link.py` sends one character every 2 ms.

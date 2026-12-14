@@ -12,7 +12,7 @@ import time
 import serial
 
 PACE_S = 0.002  # gap between characters; 2 ms is proven over 70+ long lines
-REPLY_PREFIXES = ("R ", "OK", "ERR", "IMSI ")
+REPLY_PREFIXES = ("R ", "OK", "ERR", "IMSI ", "PROV ")
 
 
 def default_port() -> str:
@@ -89,6 +89,13 @@ class SimLink:
 
     def reset_sqn(self) -> str:
         return self.command("sim reset-sqn")
+
+    def provision(self) -> str:
+        """Chip makes a new key: 'PROV KI_FP <fp> SEALED <hex>' (never the plain key)."""
+        return self.command("sim provision")
+
+    def test_key(self) -> str:
+        return self.command("sim test-key")
 
     def apdu(self, apdu_hex: str):
         """Returns (data bytes, status word as int)."""

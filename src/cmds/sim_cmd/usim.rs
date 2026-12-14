@@ -2,13 +2,16 @@
 //! protocol the Pi uses. Pure: no Xous/hardware deps, unit-tested on the laptop.
 //!
 //! Protocol (NEXT-STEPS.md B1), one line in, one line out:
-//!   `sim info`         -> `IMSI <imsi> KI_FP <kcv 6 hex> SQN <12 hex>`
+//!   `sim info`         -> `IMSI <imsi> KI_FP <kcv 6 hex> SQN <12 hex> KEY <test|chip>`
 //!   `sim apdu <hex>`   -> `R <data hex> <SW>` or `R <SW>` (hex is uppercase, spaces in input ok)
 //!   `sim reset-sqn`    -> `OK`
+//!   `sim provision`    -> `PROV KI_FP <kcv> SEALED <32 hex>` (the TRNG words come from sim_cmd.rs)
+//!   `sim test-key`     -> `OK` (back to the public Test Set 1 key)
 //!   bad input          -> `ERR <reason>`
 //!
-//! Keys are the public 3GPP TS 35.208 Test Set 1 values (demo only). Nothing is
-//! stored: SQN lives in RAM and resets on reboot. No ReRAM, keystore or counters.
+//! At boot the key is the public 3GPP TS 35.208 Test Set 1 value. `sim provision` replaces
+//! it with a key the chip makes itself; the key leaves the chip only sealed for the operator.
+//! Nothing is stored: key and SQN live in RAM and reset on reboot. No ReRAM, keystore or counters.
 
 use super::keys;
 use super::milenage::Milenage;
@@ -44,6 +47,8 @@ pub const SW_CLA: u16 = 0x6E00;
 
 const HEX: &[u8; 16] = b"0123456789ABCDEF";
 
+pub const USAGE: &str = "sim [info|apdu <hex>|reset-sqn|provision|test-key]";
+
 pub fn to_hex(bytes: &[u8]) -> String {
     let mut s = String::with_capacity(bytes.len() * 2);
     for b in bytes {
@@ -61,6 +66,15 @@ pub fn from_hex(s: &str) -> Option<Vec<u8>> {
     }
     let val = |c: u8| (c as char).to_digit(16).map(|d| d as u8);
     digits.chunks(2).map(|p| Some(val(p[0])? << 4 | val(p[1])?)).collect()
+}
+
+/// Where the SIM's current key came from.
+#[derive(Clone, Copy, PartialEq, Debug)]
+pub enum KeySource {
+    /// Public 3GPP Test Set 1 key, compiled in (the boot default).
+    Test,
+    /// Made inside the chip by `sim provision` (hardware TRNG), RAM only.
+    Chip,
 }
 
 fn sqn_to_bytes(v: u64) -> [u8; 6] {
@@ -84,6 +98,7 @@ fn ct_eq(a: &[u8], b: &[u8]) -> bool {
 pub struct Usim {
     mil: Milenage,
     ki_fp: String,
+    key_source: KeySource,
     selected: Option<u16>,
     /// Highest SQN accepted so far (48-bit). RAM only.
     sqn_ms: u64,
@@ -94,6 +109,7 @@ impl Usim {
         Usim {
             mil: Milenage::with_op(&TEST_K, &TEST_OP),
             ki_fp: keys::fingerprint(&TEST_K),
+            key_source: KeySource::Test,
             selected: None,
             sqn_ms: 0,
         }
@@ -104,9 +120,35 @@ impl Usim {
 
     pub fn reset_sqn(&mut self) { self.sqn_ms = 0; }
 
+    #[allow(dead_code)] // used by tests
+    pub fn key_source(&self) -> KeySource { self.key_source }
+
     pub fn info(&self) -> String {
-        format!("IMSI {} KI_FP {} SQN {}", IMSI, self.ki_fp, to_hex(&sqn_to_bytes(self.sqn_ms)))
+        let src = match self.key_source {
+            KeySource::Test => "test",
+            KeySource::Chip => "chip",
+        };
+        format!("IMSI {} KI_FP {} SQN {} KEY {}", IMSI, self.ki_fp, to_hex(&sqn_to_bytes(self.sqn_ms)), src)
     }
+
+    /// Install a key the chip just made (`ki` from the hardware TRNG) and hand it to the
+    /// operator sealed with the transport key. The plain key is never printed.
+    /// A new subscriber key starts a new SQN history, so SQN goes back to 0.
+    pub fn provision(&mut self, ki: &[u8; 16]) -> String {
+        if keys::looks_stuck(ki) {
+            return "ERR trng stuck".to_string();
+        }
+        self.mil = Milenage::with_op(ki, &TEST_OP);
+        self.ki_fp = keys::fingerprint(ki);
+        self.key_source = KeySource::Chip;
+        self.sqn_ms = 0;
+        self.selected = None;
+        let sealed = keys::seal(&keys::DEMO_TRANSPORT_KEY, ki);
+        format!("PROV KI_FP {} SEALED {}", self.ki_fp, to_hex(&sealed))
+    }
+
+    /// Forget the chip-made key and go back to the public Test Set 1 key.
+    pub fn use_test_key(&mut self) { *self = Usim::new_test_set_1(); }
 
     /// Handle the text after the `sim` verb. Always returns exactly one line.
     pub fn handle_command(&mut self, args: &str) -> String {
@@ -121,11 +163,17 @@ impl Usim {
                 self.reset_sqn();
                 "OK".to_string()
             }
+            "test-key" => {
+                self.use_test_key();
+                "OK".to_string()
+            }
+            // needs the hardware TRNG, so sim_cmd.rs handles it and calls `provision`
+            "provision" => "ERR provision needs the TRNG".to_string(),
             "apdu" => match from_hex(rest) {
                 Some(apdu) if !apdu.is_empty() => format_response(&self.apdu(&apdu)),
                 _ => "ERR bad hex".to_string(),
             },
-            _ => "sim [info|apdu <hex>|reset-sqn]".to_string(),
+            _ => USAGE.to_string(),
         }
     }
 
@@ -252,7 +300,9 @@ fn sw(code: u16) -> Vec<u8> { code.to_be_bytes().to_vec() }
 /// What the SIM's own OLED should say after a reply (ASCII only: the screen font has no emoji).
 /// None = leave the screen alone (e.g. SELECT / READ BINARY).
 pub fn screen_message(reply: &str) -> Option<&'static str> {
-    if reply.starts_with("R DB08") {
+    if reply.starts_with("PROV ") {
+        Some("NEW KEY made in chip")
+    } else if reply.starts_with("R DB08") {
         Some("LOGIN OK network verified")
     } else if reply == "R 9862" {
         Some("FAKE NETWORK BLOCKED")
@@ -328,14 +378,64 @@ mod tests {
         assert_eq!(s.handle_command("apdu 0G"), "ERR bad hex");
         assert_eq!(s.handle_command("apdu 123"), "ERR bad hex");
         assert_eq!(s.handle_command("apdu"), "ERR bad hex");
-        assert_eq!(s.handle_command("foo"), "sim [info|apdu <hex>|reset-sqn]");
+        assert_eq!(s.handle_command("foo"), USAGE);
     }
 
     #[test]
     fn info_line() {
         let s = Usim::new_test_set_1();
-        assert_eq!(s.info(), "IMSI 001010000000001 KI_FP 7d2ed9 SQN 000000000000");
-        assert_eq!(keys::fingerprint(&TEST_K), "7d2ed9"); // = openssl AES-128-ECB of zeros, first 3 bytes
+        let fp = keys::fingerprint(&TEST_K);
+        assert_eq!(s.info(), format!("IMSI 001010000000001 KI_FP {} SQN 000000000000 KEY test", fp));
+    }
+
+    /// The key lifecycle: the chip makes a key, only its fingerprint and the sealed copy
+    /// leave, the operator unseals it and can log the SIM in; the old key no longer works.
+    #[test]
+    fn provision_lifecycle() {
+        use aes::Aes128;
+        use aes::cipher::{BlockDecrypt, KeyInit, generic_array::GenericArray};
+
+        let mut s = Usim::new_test_set_1();
+        let ki: [u8; 16] = core::array::from_fn(|i| (i as u8).wrapping_mul(37).wrapping_add(5));
+        let line = s.handle_command("provision");
+        assert_eq!(line, "ERR provision needs the TRNG"); // the text path alone can't make a key
+        let line = s.provision(&ki);
+
+        // format, and the plain key is nowhere in the reply
+        let p: Vec<&str> = line.split(' ').collect();
+        assert_eq!((p.len(), p[0], p[1], p[3]), (5, "PROV", "KI_FP", "SEALED"));
+        assert_eq!(p[2], keys::fingerprint(&ki));
+        assert!(!line.to_uppercase().contains(&to_hex(&ki)));
+        assert_eq!(s.key_source(), KeySource::Chip);
+        assert!(s.info().ends_with("SQN 000000000000 KEY chip"));
+        assert_eq!(screen_message(&line), Some("NEW KEY made in chip"));
+
+        // operator side: unseal with the transport key, check the fingerprint
+        let sealed: [u8; 16] = from_hex(p[4]).unwrap().try_into().unwrap();
+        let mut b = GenericArray::clone_from_slice(&sealed);
+        Aes128::new(GenericArray::from_slice(&keys::DEMO_TRANSPORT_KEY)).decrypt_block(&mut b);
+        let unsealed: [u8; 16] = b.into();
+        assert_eq!(unsealed, ki);
+        assert_eq!(keys::fingerprint(&unsealed), p[2]);
+
+        // the operator's new key logs in; the old test key is now a fake network
+        let rand: [u8; 16] = hx(RAND1).try_into().unwrap();
+        let new_net = Milenage::with_op(&unsealed, &TEST_OP);
+        let ok = make_autn(&new_net, &rand, 1, [0x80, 0x00]);
+        assert!(s.handle_command(&format!("apdu {}", auth_apdu(&rand, &ok))).starts_with("R DB08"));
+        let old_net = Milenage::with_op(&TEST_K, &TEST_OP);
+        let old = make_autn(&old_net, &rand, 2, [0x80, 0x00]);
+        assert_eq!(s.handle_command(&format!("apdu {}", auth_apdu(&rand, &old))), "R 9862");
+
+        // a stuck TRNG is refused and changes nothing
+        assert_eq!(s.provision(&[0u8; 16]), "ERR trng stuck");
+        assert_eq!(s.key_source(), KeySource::Chip);
+
+        // back to the test key
+        assert_eq!(s.handle_command("test-key"), "OK");
+        assert_eq!(s.key_source(), KeySource::Test);
+        let again = make_autn(&old_net, &rand, 1, [0x80, 0x00]);
+        assert!(s.handle_command(&format!("apdu {}", auth_apdu(&rand, &again))).starts_with("R DB08"));
     }
 
     /// Test Set 1 challenge end to end: SIM answers with the spec's RES, CK, IK.
@@ -422,7 +522,7 @@ mod tests {
         assert_eq!(screen_message("R 9000"), None);
         assert_eq!(screen_message("R 080910100000000010 9000"), None);
         // every message fits the big font: 4 lines of 10 characters
-        for m in ["LOGIN OK network verified", "FAKE NETWORK BLOCKED", "REPLAY BLOCKED"] {
+        for m in ["LOGIN OK network verified", "FAKE NETWORK BLOCKED", "REPLAY BLOCKED", "NEW KEY made in chip"] {
             assert!(m.is_ascii());
             assert!(m.split(' ').all(|w| w.len() <= 10));
         }

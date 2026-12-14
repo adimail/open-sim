@@ -106,7 +106,7 @@ Then start the app: Baochip sidebar → **Monitor** on the bootloader port and t
 ### ✅ Check (Baochip sidebar → Monitor, on the run-mode port)
 | Type | Expect |
 |---|---|
-| `sim info` | `IMSI 001010000000001 KI_FP 7d2ed9 SQN 000000000000` |
+| `sim info` | `IMSI 001010000000001 KI_FP 7d2ed9 SQN 000000000000 KEY test` |
 | `sim apdu 00A4000402 6F07` | `R 9000` |
 | `sim apdu 00B0000009` | `R 080910100000000010 9000` |
 | `say hello` | `hello` appears on the OLED |

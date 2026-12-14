@@ -41,9 +41,11 @@ Command-line version on the Pi: `cd ~/open-sim-pi && python3 boot_chip.py && pyt
 **Protocol** (one line in, one line out):
 | Send | Reply |
 |---|---|
-| `sim info` | `IMSI 001010000000001 KI_FP 7d2ed9 SQN <12 hex>` |
+| `sim info` | `IMSI 001010000000001 KI_FP 7d2ed9 SQN <12 hex> KEY test` |
 | `sim apdu <hex>` (spaces allowed) | `R <data> <SW>` or `R <SW>`, uppercase hex |
 | `sim reset-sqn` | `OK` |
+| `sim provision` | `PROV KI_FP <6 hex> SEALED <32 hex>` (new key from the TRNG; ⏳ not yet tested on the board) |
+| `sim test-key` | `OK` |
 | bad hex | `ERR bad hex` |
 
 | APDU | Result |
@@ -73,8 +75,8 @@ Keys: public 3GPP Test Set 1 K/OP. SQN in RAM (resets on reboot; the network res
 ## 4. Test evidence
 | Test | Result |
 |---|---|
-| `host-tests`: `cargo test` (chip code on the laptop) | ✅ 17/17, incl. **all** TS 35.208 Test Set 1 values |
-| `pi/test_offline.py` (laptop + Pi) | ✅ 11/11, incl. Python AUTN = Rust AUTN |
+| `host-tests`: `cargo test` (chip code on the laptop) | ✅ 22/22 (incl. key lifecycle), incl. **all** TS 35.208 Test Set 1 values |
+| `pi/test_offline.py` (laptop + Pi) | ⏳ 14/14 written (3 new key-lifecycle tests not yet run: Mac lacks `cryptography`); was 11/11, incl. Python AUTN = Rust AUTN |
 | Test Set 1 challenge **on the chip** (hardware AES) | ✅ exact RES / CK / IK |
 | Stress on the chip: 10 × (login, replay, fake), paced | ✅ all 30 correct, 30 OLED updates, no freeze |
 | `login.py all`: laptop → chip, and Pi → chip | ✅ 5/5 both |

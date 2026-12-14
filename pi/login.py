@@ -1,13 +1,16 @@
 """One full SIM login, plus the three attacks, with a plain-English wire log.
 
-usage:  python login.py [--port COM8|/dev/ttyACM0] [identity|login|replay|fake|wrongkey|all]
+usage:  python login.py [--port COM8|/dev/ttyACM0] [identity|login|replay|fake|wrongkey|all|provision|testkey]
+
+`provision` = key lifecycle: the chip makes its own key, the network installs it from
+the sealed copy, then a login proves both sides hold the same key. `testkey` undoes it.
 
 Each scenario returns a dict {ok, title, verdict, log:[...]} so the dashboard can reuse it.
 """
 import argparse
 import os
 
-from network import Network, Challenge, fingerprint
+from network import Network, Challenge, fingerprint, ProvisionError
 from sim_link import SimLink
 
 SW_OK, SW_MAC_FAIL = 0x9000, 0x9862
@@ -103,6 +106,37 @@ class Demo:
         log.append("SIM → Fake network: " + ("MAC wrong → refused (9862)" if blocked else f"{sw:04X}"))
         return dict(ok=blocked, title="Fake network", verdict="FAKE NETWORK BLOCKED" if blocked else "NOT BLOCKED", log=log)
 
+    def provision(self):
+        """Key lifecycle: born in the chip, sealed for the operator, proven by a login."""
+        old_fp = self.net.k_fp
+        log = ["Network → SIM: make a new subscriber key (sim provision)"]
+        line = self.link.provision()
+        if not line.startswith("PROV "):
+            log.append(f"SIM: {line}")
+            return dict(ok=False, title="New key", verdict="PROVISION FAILED", log=log)
+        p = line.split()
+        log.append(f"SIM: new key made by the chip's hardware random generator, fingerprint {p[2]}")
+        log.append(f"SIM → Network: key SEALED for the operator {_short(bytes.fromhex(p[4]))} (the plain key is never sent)")
+        try:
+            net = Network.from_provision(line)
+        except ProvisionError as e:
+            log.append(f"Network: {e}")
+            return dict(ok=False, title="New key", verdict="UNSEAL FAILED", log=log)
+        self.net, self.last = net, None
+        log.append(f"Network: unsealed with its transport key, fingerprint {net.k_fp} matches → key installed")
+        log.append(f"Old key {old_fp} is now retired")
+        first = self.login()
+        log += first["log"]
+        ok = first["ok"]
+        return dict(ok=ok, title="New key", verdict="NEW KEY ACTIVE" if ok else "LOGIN FAILED", log=log, fp=net.k_fp)
+
+    def testkey(self):
+        """Back to the public 3GPP Test Set 1 key (also what a reboot does)."""
+        reply = self.link.test_key()
+        self.net, self.last = Network(), None
+        log = [f"SIM: {reply}: back to the public test key {self.net.k_fp}"]
+        return dict(ok=reply == "OK", title="Test key", verdict="TEST KEY ACTIVE", log=log)
+
     def wrongkey(self):
         """A network (or cloned-SIM operator) with the wrong key: the SIM refuses it."""
         bad_k = os.urandom(16)
@@ -125,7 +159,7 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--port")
     ap.add_argument("scenario", nargs="?", default="all",
-                    choices=["identity", "login", "replay", "fake", "wrongkey", "all"])
+                    choices=["identity", "login", "replay", "fake", "wrongkey", "all", "provision", "testkey"])
     a = ap.parse_args()
     with SimLink(a.port) as link:
         d = Demo(link, Network())

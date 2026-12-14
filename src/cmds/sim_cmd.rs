@@ -39,8 +39,35 @@ impl SimCmd {
 impl<'a> ShellCmdApi<'a> for SimCmd {
     cmd_api!(sim);
 
-    fn process(&mut self, args: String, _env: &mut CommonEnv) -> Result<Option<String>, xous::Error> {
-        let reply = self.usim.handle_command(&args);
+    fn process(&mut self, args: String, env: &mut CommonEnv) -> Result<Option<String>, xous::Error> {
+        let reply = if args.trim() == "provision" {
+            // The key is born here, from the chip's hardware TRNG, and stays in RAM.
+            // Only its fingerprint and a sealed copy (for the operator) are printed.
+            let mut words = [0u32; 4];
+            match env.trng.fill_buf(&mut words) {
+                Ok(()) => {
+                    let mut ki = [0u8; 16];
+                    for (i, w) in words.iter().enumerate() {
+                        ki[i * 4..i * 4 + 4].copy_from_slice(&w.to_le_bytes());
+                    }
+                    let line = self.usim.provision(&ki);
+                    // best-effort wipe of the stack copies (the live key is inside the AES cipher)
+                    for b in ki.iter_mut() {
+                        unsafe { core::ptr::write_volatile(b, 0) };
+                    }
+                    for w in words.iter_mut() {
+                        unsafe { core::ptr::write_volatile(w, 0) };
+                    }
+                    line
+                }
+                Err(e) => {
+                    log::error!("trng fill_buf failed: {:?}", e);
+                    "ERR trng".to_string()
+                }
+            }
+        } else {
+            self.usim.handle_command(&args)
+        };
         // The SIM shows its own verdict, so the Pi cannot fake it.
         // No screen attached: skip silently, the reply must stay exactly one line for the Pi.
         if let Some(msg) = usim::screen_message(&reply) {
