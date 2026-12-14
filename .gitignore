@@ -1,42 +1,10 @@
-# Rust build output
-/target/
-**/target/
-
-# Firmware images produced by builds
-*.uf2
-*.bin
-*.elf
-
-# Rust tooling leftovers
-**/*.rs.bk
-*.pdb
-
-# VS Code: keep shared settings, ignore machine-specific ones
-# (serial ports and drive paths are different on every computer)
-.vscode/settings.json
-!.vscode/extensions.json
-!.vscode/launch.json
-!.vscode/tasks.json
-
-# macOS
+node_modules/
+dist/
 .DS_Store
-._*
-
-# Python tooling (used by the Baochip extension)
-__pycache__/
-*.pyc
-.venv/
-
-# Logs and temp files
-*.log
-*.tmp
-*.swp
-
-# Output of tools/win-ssh-server.ps1 (machine-specific)
-tools/win-bridge-result.txt
-
-# Provisioning station: subscriber list (no keys, but local to each bench)
-pi/data/
-
-# Rust binary sources (a global "bin/" ignore would otherwise hide the vault process)
-!src/bin/
+# leftovers from the firmware branch (master), ignored here
+target/
+apps.uf2
+pi/
+docs/
+host-tests/
+.vscode/

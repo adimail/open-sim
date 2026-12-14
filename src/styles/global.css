@@ -1,0 +1,96 @@
+@import 'tailwindcss';
+
+/* Tailwind utilities: bg-ink, text-signal, font-serif, font-mono … map to the same tokens. */
+@theme {
+  --color-fog: #ecebee;
+  --color-ink: #0a0a0c;
+  --color-ultra: #2b3bd6;
+  --color-signal: #ff5b1f;
+  --color-ok: #3fdc9b;
+  --color-fg: var(--fg);
+  --color-mute: var(--mute);
+  --color-line: var(--line);
+  --color-panel: var(--panel);
+  --font-serif: 'Instrument Serif', 'Times New Roman', serif;
+  --font-sans: 'Inter Variable', system-ui, sans-serif;
+  --font-mono: 'IBM Plex Mono', ui-monospace, monospace;
+}
+
+/* Design tokens. Two themes: fog (closed, the old world) and ink (open, the machine laid bare).
+   Sections declare data-theme; scroll.ts sets it on <html> so the whole page shifts colour. */
+:root {
+  --fog: #ecebee;
+  --fog-2: #e2e1e6;
+  --ink: #0a0a0c;
+  --ink-2: #141418;
+  --ultra: #2b3bd6;
+  --signal: #ff5b1f;
+  --ok: #3fdc9b;
+  --serif: 'Instrument Serif', 'Times New Roman', serif;
+  --sans: 'Inter Variable', system-ui, sans-serif;
+  --mono: 'IBM Plex Mono', ui-monospace, monospace;
+  --pad: clamp(20px, 4vw, 56px);
+  --bg: var(--fog);
+  --fg: var(--ink);
+  --mute: rgba(10, 10, 12, 0.55);
+  --line: rgba(10, 10, 12, 0.14);
+  --panel: rgba(10, 10, 12, 0.04);
+}
+html[data-theme='ink'] {
+  --bg: var(--ink);
+  --fg: #f2f1f4;
+  --mute: rgba(242, 241, 244, 0.5);
+  --line: rgba(242, 241, 244, 0.14);
+  --panel: rgba(242, 241, 244, 0.035);
+}
+
+@layer components {
+html { background: var(--bg); color: var(--fg); transition: background 0.9s ease, color 0.9s ease; }
+html.lenis, html.lenis body { height: auto; }
+.lenis.lenis-smooth { scroll-behavior: auto !important; }
+body {
+  font-family: var(--sans);
+  font-size: 16px;
+  line-height: 1.5;
+  -webkit-font-smoothing: antialiased;
+  overflow-x: hidden;
+}
+::selection { background: var(--signal); color: #fff; }
+a { color: inherit; text-decoration: none; }
+button { font: inherit; color: inherit; background: none; border: 0; cursor: pointer; }
+
+/* ---------- type ---------- */
+.serif { font-family: var(--serif); font-weight: 400; letter-spacing: -0.02em; }
+.mono { font-family: var(--mono); }
+.eyebrow {
+  font-family: var(--mono); font-size: 11px; letter-spacing: 0.14em; text-transform: uppercase; color: var(--mute);
+  display: flex; gap: 14px; align-items: center;
+}
+.eyebrow b { color: var(--signal); font-weight: 500; }
+.h-xl { font-family: var(--serif); font-size: clamp(56px, 9.5vw, 168px); line-height: 0.9; letter-spacing: -0.035em; font-weight: 400; }
+.h-l { font-family: var(--serif); font-size: clamp(40px, 6vw, 96px); line-height: 0.95; letter-spacing: -0.03em; font-weight: 400; }
+.h-m { font-family: var(--serif); font-size: clamp(30px, 3.6vw, 54px); line-height: 1; letter-spacing: -0.02em; font-weight: 400; }
+em { font-style: italic; }
+.lede { font-size: clamp(16px, 1.25vw, 19px); color: var(--mute); max-width: 46ch; }
+.hex { font-family: var(--mono); font-size: 12px; letter-spacing: 0.04em; }
+
+/* ---------- layout ---------- */
+.section { position: relative; padding: clamp(96px, 14vh, 180px) var(--pad); }
+.wrap { max-width: 1400px; margin: 0 auto; }
+.head { display: grid; grid-template-columns: 1fr 1fr; gap: 40px; align-items: end; margin-bottom: clamp(48px, 8vh, 96px); }
+.head .lede { justify-self: end; }
+.rule { height: 1px; background: var(--line); border: 0; }
+@media (max-width: 860px) {
+  .head { grid-template-columns: 1fr; }
+  .head .lede { justify-self: start; }
+}
+
+/* split text reveal */
+.split-line { display: block; overflow: hidden; padding-bottom: 0.06em; margin-bottom: -0.06em; }
+.split-inner { display: inline-block; will-change: transform; }
+
+@media (prefers-reduced-motion: reduce) {
+  html { transition: none; }
+}
+
+}

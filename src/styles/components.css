@@ -1,0 +1,41 @@
+@layer components {
+/* ---------- floating nav ---------- */
+.nav {
+  position: fixed; left: 50%; bottom: 22px; transform: translateX(-50%); z-index: 50;
+  display: flex; gap: 8px; align-items: center;
+}
+.nav-mark, .nav-pill, .nav-sqn {
+  height: 44px; border-radius: 999px; background: rgba(14, 14, 18, 0.86); color: #f2f1f4;
+  backdrop-filter: blur(14px); border: 1px solid rgba(255, 255, 255, 0.08);
+}
+.nav-mark { width: 44px; display: grid; place-items: center; }
+.nav-pill { display: flex; align-items: center; padding: 4px; gap: 2px; }
+.nav-pill button, .nav-gh { position: relative; height: 34px; padding: 0 13px; border-radius: 999px; font-size: 13px; white-space: nowrap; color: rgba(242, 241, 244, 0.6); transition: color 0.3s; }
+.nav-pill button:hover, .nav-gh:hover, .nav-pill button.on { color: #fff; }
+.nav-pill button span:last-child { position: relative; }
+.nav-bg { position: absolute; inset: 0; border-radius: 999px; background: rgba(255, 255, 255, 0.12); }
+.nav-gh { display: inline-flex; align-items: center; border: 1px solid rgba(255, 255, 255, 0.18); margin-left: 4px; }
+.nav-sqn { display: flex; align-items: center; padding: 0 16px; font-size: 11px; letter-spacing: 0.08em; min-width: 172px; justify-content: center; overflow: hidden; transition: background 0.3s; }
+.nav-sqn.bad { background: var(--signal); }
+@media (max-width: 1020px) { .nav-pill button { display: none; } .nav-pill button.on { display: block; } }
+@media (max-width: 560px) { .nav-sqn { display: none; } }
+
+/* ---------- OLED ---------- */
+.oled {
+  padding: 10px; border-radius: 10px; background: #050506; border: 1px solid rgba(255, 255, 255, 0.1);
+  box-shadow: 0 30px 60px -30px rgba(0, 0, 0, 0.6);
+}
+.oled canvas { display: block; width: 256px; height: 128px; image-rendering: pixelated; }
+.oled-ok canvas { filter: drop-shadow(0 0 6px rgba(63, 220, 155, 0.55)) sepia(1) hue-rotate(95deg) saturate(3) brightness(1.1); }
+.oled-bad canvas { filter: drop-shadow(0 0 6px rgba(255, 91, 31, 0.6)) sepia(1) hue-rotate(-30deg) saturate(5); }
+.oled-plain canvas { filter: drop-shadow(0 0 5px rgba(160, 190, 255, 0.5)) sepia(1) hue-rotate(180deg) saturate(2.4) brightness(1.15); }
+.oled-sm canvas { width: 100%; height: auto; aspect-ratio: 2 / 1; }
+
+/* ---------- motion helpers for SVG diagrams ---------- */
+.flow { animation: flow 1s linear infinite; }
+@keyframes flow { to { stroke-dashoffset: -18; } }
+.spin { animation: spin 24s linear infinite; }
+.spin-rev { animation: spin 16s linear infinite reverse; }
+@keyframes spin { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { .flow, .spin, .spin-rev { animation: none; } }
+}

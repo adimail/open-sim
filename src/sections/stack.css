@@ -1,0 +1,45 @@
+@layer components {
+.stack { position: relative; }
+.stack-pin {
+  height: 100vh; display: grid; grid-template-columns: minmax(320px, 0.8fr) 1.2fr; gap: 24px;
+  padding: 88px var(--pad) 96px; align-items: center; max-width: 1500px; margin: 0 auto;
+}
+.stack-copy { display: grid; gap: 22px; align-content: center; }
+.stack-copy h2 em { color: var(--signal); }
+.layer-list { list-style: none; border-top: 1px solid var(--line); }
+.layer-list li {
+  display: grid; grid-template-columns: 34px 1fr; gap: 10px; padding: 12px 0; border-bottom: 1px solid var(--line);
+  opacity: 0.38; transition: opacity 0.4s;
+}
+.layer-list li .n { font-size: 11px; padding-top: 7px; color: var(--mute); }
+.layer-list .name { font-size: clamp(22px, 2vw, 30px); line-height: 1.1; }
+.layer-list .note { color: var(--mute); font-size: 14px; max-width: 44ch; max-height: 0; overflow: hidden; transition: max-height 0.5s ease, margin 0.5s; }
+.layer-list li.on { opacity: 1; }
+.layer-list li.on .n { color: var(--signal); }
+.layer-list li.on .note { max-height: 90px; margin-top: 6px; }
+
+.stack-svg { width: 100%; height: 100%; max-height: calc(100vh - 160px); overflow: visible; }
+.stack-svg line, .stack-svg polygon, .stack-svg path { fill: none; stroke: rgba(242, 241, 244, 0.62); stroke-width: 1; vector-effect: non-scaling-stroke; }
+.plate-face { fill: rgba(10, 10, 12, 0.94) !important; stroke: rgba(242, 241, 244, 0.8) !important; transition: stroke 0.4s, fill 0.4s; }
+.plate-edge { fill: rgba(242, 241, 244, 0.06) !important; stroke: rgba(242, 241, 244, 0.25) !important; }
+.plate.on .plate-face { stroke: var(--signal) !important; fill: rgba(30, 14, 8, 0.96) !important; }
+.art { transition: opacity 0.4s; opacity: 0.75; }
+.plate.on .art { opacity: 1; }
+.art-faint line { stroke: rgba(242, 241, 244, 0.18) !important; }
+.art .art-solid { fill: rgba(242, 241, 244, 0.12); }
+.art .art-hot, .art .art-hot line { stroke: var(--signal) !important; }
+.art polygon.art-hot { fill: rgba(255, 91, 31, 0.14); }
+.art .thick { stroke-width: 2 !important; }
+.art .dot { fill: rgba(242, 241, 244, 0.7); stroke: none; }
+.plate-n { font-family: var(--mono); font-size: 12px; fill: var(--mute); letter-spacing: 0.1em; }
+.plate.on .plate-n { fill: var(--signal); }
+.guides line { stroke: rgba(242, 241, 244, 0.16) !important; stroke-dasharray: 3 5; }
+.arc-path { stroke: rgba(242, 241, 244, 0.5) !important; stroke-width: 10 !important; stroke-dasharray: 1; stroke-linecap: butt; opacity: 0.35; }
+.arc-label { font-family: var(--mono); font-size: 11px; letter-spacing: 0.14em; fill: var(--mute); }
+
+@media (max-width: 960px) {
+  .stack-pin { grid-template-columns: 1fr; grid-template-rows: auto 1fr; padding-top: 72px; align-items: start; }
+  .layer-list li:not(.on) { display: none; }
+  .stack-svg { max-height: 56vh; }
+}
+}

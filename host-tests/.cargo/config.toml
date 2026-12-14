@@ -1,4 +1,0 @@
-# The repo root builds for the chip (riscv32imac-unknown-xous-elf).
-# Host tests must build for this computer instead.
-[build]
-target = "host-tuple"
