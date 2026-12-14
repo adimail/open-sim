@@ -369,6 +369,74 @@ class TestPowerOff(unittest.TestCase):
         self.assertIn("KEY test SAVED no", link.info())
 
 
+class TestReviewFixes(unittest.TestCase):
+    """Bench fixes from the code review: thread safety, cross-site POSTs, honest certificate text."""
+
+    def board(self):
+        import tempfile
+        from pathlib import Path
+        import dashboard
+        self.dir = tempfile.TemporaryDirectory()
+        self.addCleanup(self.dir.cleanup)
+        b = dashboard.Board("simulated", fake=True)
+        b.station.path, b.station.rows = Path(self.dir.name) / "s.json", []
+        b.connect()
+        return b
+
+    def test_wire_survives_a_command_running_at_the_same_time(self):
+        import threading
+        b = self.board()
+        stop = threading.Event()
+
+        def chatter():  # a command thread appending wire lines while pages read them
+            while not stop.is_set():
+                b.link._record(">", "sim info")
+
+        t = threading.Thread(target=chatter, daemon=True)
+        t.start()
+        try:
+            for _ in range(300):
+                b.wire()
+                b.state()
+        finally:
+            stop.set()
+            t.join()
+        b._close()  # link is None: wire() must not raise
+        self.assertEqual(b.wire(), [])
+
+    def test_two_pages_start_only_one_reconnect(self):
+        import os, tempfile, threading
+        b = self.board()
+        with tempfile.TemporaryDirectory() as d:
+            port = os.path.join(d, "usbmodem")
+            b.fake, b.port, b.was_present = False, port, False  # unplugged; plug-in comes next
+            calls = []
+            b._auto_connect = lambda: calls.append(1)  # stays "connecting", like a real connect
+            open(port, "w").close()
+            pages = [threading.Thread(target=b.state) for _ in range(8)]
+            for p in pages:
+                p.start()
+            for p in pages:
+                p.join()
+            self.assertEqual(len(calls), 1)
+
+    def test_actions_must_be_json(self):
+        import dashboard
+        b = self.board()
+        c = dashboard.create_app(b).test_client()
+        r = c.post("/api/station/detect", data={"x": "1"})  # what a cross-site HTML form sends
+        self.assertEqual(r.status_code, 415)
+        self.assertEqual(c.post("/api/station/detect", json={}).status_code, 200)  # what bench.js sends
+        self.assertEqual(c.get("/api/state").status_code, 200)
+
+    def test_certificate_matches_what_the_chip_now_saves(self):
+        from station import LIMITS
+        text = " ".join(LIMITS)
+        self.assertNotIn("RAM-only", text)
+        self.assertIn("wrapped", text)
+        self.assertIn("One-way counters are never written", text)
+
+
 class TestAutoDetect(unittest.TestCase):
     def test_connect_reads_the_sim_by_itself(self):
         import dashboard

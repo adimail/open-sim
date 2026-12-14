@@ -83,12 +83,14 @@ impl<P: Platform> Vault<P> {
     }
 
     /// Retire: wipe the header first, so a half-done wipe can never bring the key back.
-    fn wipe(&mut self) {
+    /// False if either slot could not be written.
+    fn wipe(&mut self) -> bool {
         let a = self.platform.write_slot(persist::HEAD_SLOT, &persist::WIPED);
         let b = self.platform.write_slot(persist::KEY_SLOT, &persist::WIPED);
         if !(a && b) {
             log::warn!("sim: wiping saved slots failed");
         }
+        a && b
     }
 
     /// The key is born here, from the TRNG. Only its fingerprint and a sealed copy leave.
@@ -125,8 +127,11 @@ impl<P: Platform> Vault<P> {
         }
         let before = (self.usim.imsi().to_string(), self.usim.sqn_ms());
         let mut reply = self.usim.handle_command(args);
-        if args == "test-key" {
-            self.wipe();
+        // Same first-word match as Usim::handle_command: `test-key <anything>` also retires.
+        if args.split_whitespace().next() == Some("test-key") {
+            if !self.wipe() && reply == "OK" {
+                reply = "ERR wipe failed: the saved key may return at power-on".to_string();
+            }
             self.saved = false;
         } else if self.saved
             && self.usim.key_source() == KeySource::Chip
@@ -134,6 +139,11 @@ impl<P: Platform> Vault<P> {
         {
             // new IMSI, or an accepted login moved the replay counter: keep the copy current
             self.saved = self.save_head();
+            if !self.saved {
+                // Never leave the older header (older replay counter) to come back at power-on
+                // with the key: a challenge accepted since then would be accepted again.
+                self.wipe();
+            }
         }
         if reply.starts_with("IMSI ") {
             reply.push_str(if self.saved { " SAVED yes" } else { " SAVED no" });
@@ -156,6 +166,8 @@ mod tests {
         chip_secret: u8,
         next_random: u32,
         writes_fail: bool,
+        /// Only writes to this one slot fail (e.g. a worn header slot).
+        fail_slot: Option<usize>,
         writes: usize,
     }
 
@@ -171,7 +183,7 @@ mod tests {
             Some(*self.slots.get(&index).unwrap_or(&[0xFF; 32])) // erased RRAM
         }
         fn write_slot(&mut self, index: usize, data: &[u8; 32]) -> bool {
-            if self.writes_fail {
+            if self.writes_fail || self.fail_slot == Some(index) {
                 return false;
             }
             self.writes += 1;
@@ -293,6 +305,44 @@ mod tests {
         let info = v.handle("info");
         let fp = field(&info, "KI_FP");
         assert!(fp == a || fp == "7d2ed9", "{info}");
+    }
+
+    #[test]
+    fn failed_header_save_never_brings_back_an_older_counter() {
+        let mut v = Vault::new(chip());
+        v.handle("provision"); // saved: key + header (IMSI …0001, SQN 0)
+        let chip_fp = field(&v.handle("info"), "KI_FP").to_string();
+        v.platform().fail_slot = Some(persist::HEAD_SLOT); // the header can't be rewritten any more
+        assert_eq!(v.handle("imsi 001010000000002"), "OK"); // changes the header: save fails
+        assert_eq!(field(&v.handle("info"), "SAVED"), "no");
+        // the stale header couldn't be wiped either, but the key slot was: nothing comes back
+        assert_eq!(v.platform().slots[&persist::KEY_SLOT], persist::WIPED);
+        v.platform().fail_slot = None;
+        let mut v = reboot(v);
+        let info = v.handle("info");
+        assert_ne!(field(&info, "KI_FP"), chip_fp, "{info}");
+        assert!(info.starts_with("IMSI 001010000000001 KI_FP 7d2ed9"), "{info}");
+    }
+
+    #[test]
+    fn test_key_with_extra_words_still_wipes() {
+        let mut v = Vault::new(chip());
+        v.handle("provision");
+        assert_eq!(v.handle("test-key now"), "OK"); // Usim matches the first word only
+        assert!(v.handle("info").contains("KEY test SAVED no"));
+        let mut v = reboot(v);
+        assert!(v.handle("info").starts_with("IMSI 001010000000001 KI_FP 7d2ed9"));
+        assert_eq!(v.platform().slots[&persist::KEY_SLOT], persist::WIPED);
+    }
+
+    #[test]
+    fn failed_wipe_is_reported_not_ok() {
+        let mut v = Vault::new(chip());
+        v.handle("provision");
+        v.platform().writes_fail = true;
+        let r = v.handle("test-key");
+        assert!(r.starts_with("ERR wipe failed"), "{r}");
+        assert!(v.handle("info").contains("KEY test SAVED no")); // RAM is on the test key anyway
     }
 
     #[test]

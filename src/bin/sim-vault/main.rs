@@ -71,12 +71,17 @@ fn main() -> ! {
     log::info!("sim vault: my PID is {}", xous::process::id());
 
     let xns = xous_names::XousNames::new().unwrap();
-    // one connection only: the shell's. Nothing else can ever reach the key.
-    let sid = xns.register_name(vault_api::SERVER_NAME, Some(1)).expect("can't register the vault");
+    // Set up the TRNG and keystore BEFORE registering the name. If either hangs (e.g. no
+    // keystore server in the kernel image), the shell never finds the vault and answers
+    // `ERR no vault process` after 0.5 s, instead of blocking on a lend that is never
+    // received and freezing the whole console until RESET.
     let chip = Chip {
         trng: Trng::new(&xns).expect("no TRNG"),
         keystore: keystore::Keystore::new_key(&xns, "opensim-ki"),
     };
+    log::info!("sim vault: TRNG and keystore ready");
+    // one connection only: the shell's. Nothing else can ever reach the key.
+    let sid = xns.register_name(vault_api::SERVER_NAME, Some(1)).expect("can't register the vault");
     let mut vault = vault::Vault::new(chip);
 
     loop {
