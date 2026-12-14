@@ -606,20 +606,55 @@ class TestOsmocom(unittest.TestCase):
 
     def test_challenge_comes_from_the_tool_and_the_key_is_not_logged(self):
         from osmocom import OsmoNetwork
-        k, _, rand, *_ = OSMO_VECTORS[0]
+        _, _, rand, *_ = OSMO_VECTORS[0]  # the runner below returns this vector's output whatever the key
         calls = []
-        net = OsmoNetwork(k=h(k), runner=lambda args: calls.append(args) or OSMO_SAMPLE_OUTPUT)
+        net = OsmoNetwork(runner=lambda args: calls.append(args) or OSMO_SAMPLE_OUTPUT)
         ch = net.challenge(sqn=0, rand=h(rand))
         self.assertEqual((ch.autn.hex(), ch.xres.hex()), ("790c5d80c47b0000716ce00883bc39e1", "f511d3a7f06e6a30"))
         a = _osmo_opts(calls[0])
-        self.assertEqual((calls[0][0], a["-a"], a["-s"], a["-r"], a["-f"]), ("-3", "milenage", "0", rand, "8000"))
-        self.assertNotIn(k, net.last_command)
-        self.assertIn(f"<K fp {fingerprint(h(k))}>", net.last_command)
+        self.assertEqual((calls[0][0], a["-a"], a["-s"], a["-r"], a["-f"], a["-k"]),
+                         ("-3", "milenage", "0", rand, "8000", TEST_K.hex()))
+        self.assertNotIn(TEST_K.hex(), net.last_command)
+        self.assertIn("<K fp 7d2ed9>", net.last_command)
+
+    def test_only_the_public_test_key(self):
+        """The tool takes K on its command line (readable via ps): never a real or chip-made key."""
+        from osmocom import OsmoNetwork, OsmocomError
+        with self.assertRaises(OsmocomError):
+            OsmoNetwork(k=bytes(range(16)))
+
+    def test_provision_refused_before_the_chip_makes_a_key(self):
+        from fake_sim import FakeLink
+        from login import Demo
+        from osmocom import OsmoNetwork
+        link = FakeLink()
+        d = Demo(link, OsmoNetwork(runner=emulated_osmo_auc_gen))
+        r = d.provision()
+        self.assertEqual((r["ok"], r["verdict"]), (False, "NOT WITH THIS NETWORK"))
+        self.assertEqual(link.sim.src, "test")  # the chip was never asked for a key
+
+    def test_testkey_keeps_osmocom(self):
+        from fake_sim import FakeLink
+        from login import Demo
+        from osmocom import OsmoNetwork
+        d = Demo(FakeLink(), OsmoNetwork(runner=emulated_osmo_auc_gen))
+        d.testkey()
+        self.assertIsInstance(d.net, OsmoNetwork)
+        self.assertTrue(any("built by Osmocom" in line for line in d.login()["log"]))
+
+    def test_hung_or_broken_tool_gives_a_clean_error(self):
+        import subprocess
+        import osmocom
+        for exc in (subprocess.TimeoutExpired("osmo-auc-gen", 10), PermissionError("not executable")):
+            with mock.patch("osmocom.shutil.which", return_value="/usr/bin/osmo-auc-gen"), \
+                    mock.patch("osmocom.subprocess.run", side_effect=exc):
+                with self.assertRaises(osmocom.OsmocomError):
+                    osmocom.run_tool(["-3"])
 
     def test_tool_answering_a_different_sqn_is_refused(self):
         from osmocom import OsmoNetwork, OsmocomError
-        k, _, rand, *_ = OSMO_VECTORS[0]
-        net = OsmoNetwork(k=h(k), runner=lambda args: OSMO_SAMPLE_OUTPUT)  # always says SQN 0
+        _, _, rand, *_ = OSMO_VECTORS[0]
+        net = OsmoNetwork(runner=lambda args: OSMO_SAMPLE_OUTPUT)  # always says SQN 0
         with self.assertRaises(OsmocomError):
             net.challenge(sqn=5, rand=h(rand))
 
@@ -645,13 +680,29 @@ class TestAnyComputer(unittest.TestCase):
 
     def test_the_only_usb_serial_port_is_the_dabao(self):
         import sim_link
-        with mock.patch("sim_link.usb_serial_ports", return_value=["COM11"]):
-            self.assertEqual(sim_link.default_port(), "COM11")
-        with mock.patch("sim_link.usb_serial_ports", return_value=[]), mock.patch("sim_link.sys.platform", "linux"):
-            self.assertEqual(sim_link.default_port(), "/dev/ttyACM0")  # as before on the Pi
-        with mock.patch("sim_link.usb_serial_ports", return_value=["COM3", "COM11"]), \
+        P = mock.patch
+        with P("sim_link.usb_serial_ports", return_value=["COM11"]), P("sim_link.sys.platform", "win32"):
+            self.assertEqual(sim_link.find_port(), "COM11")
+        with P("sim_link.usb_serial_ports", return_value=["/dev/cu.usbmodemCVLDN73"]), P("sim_link.sys.platform", "darwin"):
+            self.assertEqual(sim_link.find_port(), "/dev/cu.usbmodemCVLDN73")
+        with P("sim_link.usb_serial_ports", return_value=[]), P("sim_link.sys.platform", "linux"):
+            self.assertEqual(sim_link.find_port(), "/dev/ttyACM0")  # as before on the Pi
+        with P("sim_link.usb_serial_ports", return_value=["COM3", "COM11"]), P("sim_link.sys.platform", "win32"):
+            self.assertEqual(sim_link.find_port(), "COM8")  # several: keep the old default, --port chooses
+
+    def test_never_another_kind_of_usb_device_on_the_pi(self):
+        """A USB-serial adapter (/dev/ttyUSB*) is not a Dabao: never auto-picked, never sent `boot`."""
+        import sim_link
+        with mock.patch("sim_link.usb_serial_ports", return_value=["/dev/ttyUSB0"]), \
+                mock.patch("sim_link.sys.platform", "linux"):
+            self.assertEqual(sim_link.find_port(), "/dev/ttyACM0")
+
+    def test_dashboard_port_is_fixed_not_guessed(self):
+        """The dashboard runs for hours across bootloader/app modes: it keeps the fixed default."""
+        import sim_link
+        with mock.patch("sim_link.usb_serial_ports", return_value=["COM7"]), \
                 mock.patch("sim_link.sys.platform", "win32"):
-            self.assertEqual(sim_link.default_port(), "COM8")  # several: keep the old default, --port chooses
+            self.assertEqual(sim_link.default_port(), "COM8")
 
     def test_bluetooth_ports_are_not_usb(self):
         import sim_link
@@ -720,6 +771,13 @@ class TestIntegrationApi(unittest.TestCase):
         with mock.patch("sim_link.sys.platform", "linux"):
             s = self.c.get("/api/v1/sim").get_json()
         self.assertEqual((s["present"], s["imsi"], s["fingerprint"]), (False, None, None))
+
+    def test_client_survives_broken_replies(self):
+        """A half-sent, HTML or wrong-shape reply must be retried, not crash the live watcher."""
+        import http.client
+        import api_client
+        for exc in (ValueError("not JSON"), KeyError("subscribers"), http.client.IncompleteRead(b"")):
+            self.assertIsInstance(exc, api_client.ERRORS)
 
     def test_client_turns_changes_into_sentences(self):
         from api_client import changes

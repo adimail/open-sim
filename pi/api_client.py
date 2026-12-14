@@ -7,10 +7,14 @@ It stands in for whatever an operator already runs (inventory, factory system, I
 and reads only the read-only /api/v1 endpoints: fingerprints, never keys.
 """
 import argparse
+import http.client
 import json
 import time
 import urllib.error
 import urllib.request
+
+# Unreachable, cut off mid-reply, not JSON (ValueError), or not the v1 shape (KeyError, TypeError)
+ERRORS = (urllib.error.URLError, OSError, http.client.HTTPException, ValueError, KeyError, TypeError)
 
 
 def get(url: str, path: str) -> dict:
@@ -70,7 +74,7 @@ def main():
     a = ap.parse_args()
     try:
         snap = snapshot(a.url)
-    except (urllib.error.URLError, OSError) as e:
+    except ERRORS as e:
         raise SystemExit(f"Can't reach the bench at {a.url}: {e}")
     if snap["sim"].get("simulated"):
         print("(this bench runs a SIMULATED SIM)")
@@ -83,8 +87,8 @@ def main():
             time.sleep(1)
             try:
                 new = snapshot(a.url)
-            except (urllib.error.URLError, OSError):
-                continue  # the bench restarting: try again
+            except ERRORS:
+                continue  # the bench restarting, or a half-sent reply: try again next second
             for line in changes(snap, new):
                 print(f"{time.strftime('%H:%M:%S')}  {line}")
             snap = new

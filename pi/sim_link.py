@@ -30,12 +30,21 @@ def usb_serial_ports() -> list:
 
 
 def default_port() -> str:
-    """The Dabao's port on any computer: the only USB serial port, if there is exactly one.
-    Otherwise the usual name (Pi /dev/ttyACM0, Windows team laptop COM8): pass --port to choose."""
-    usb = usb_serial_ports()
-    if len(usb) == 1:
-        return usb[0]
+    """The usual name (Pi /dev/ttyACM0, Windows team laptop COM8). The dashboard keeps this fixed:
+    it runs for hours and the board changes port between bootloader and app mode on Windows."""
     return "COM8" if sys.platform.startswith("win") else "/dev/ttyACM0"
+
+
+def find_port() -> str:
+    """For one-shot tools (login.py, boot_chip.py) on any computer: the Dabao found by itself, i.e.
+    the only USB modem-type serial port (Linux /dev/ttyACM*, Mac usbmodem, Windows a USB COM port).
+    Anything else (none, several, or e.g. a /dev/ttyUSB adapter): default_port(); pass --port to choose."""
+    usb = usb_serial_ports()
+    if sys.platform.startswith("linux"):
+        usb = [p for p in usb if p.startswith("/dev/ttyACM")]
+    elif sys.platform == "darwin":
+        usb = [p for p in usb if "usbmodem" in p]
+    return usb[0] if len(usb) == 1 else default_port()
 
 
 def port_exists(port: str) -> bool:

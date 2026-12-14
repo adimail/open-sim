@@ -9,7 +9,7 @@ import time
 
 import serial
 
-from sim_link import default_port
+from sim_link import find_port as default_port  # found by itself: the bootloader port on a laptop
 
 
 def main():

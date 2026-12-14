@@ -122,6 +122,10 @@ class Demo:
     def provision(self):
         """Key lifecycle: born in the chip, sealed for the operator, proven by a login."""
         old_fp = self.net.k_fp
+        if getattr(self.net, "test_key_only", False):  # checked BEFORE the chip makes a key
+            return dict(ok=False, title="New key", verdict="NOT WITH THIS NETWORK", log=[
+                f"{self.net.engine} works with the public test key only: it takes the key on its "
+                "command line, where other programs could read a chip-made key. Use --network ours."])
         log = ["Network → SIM: make a new subscriber key (sim provision)"]
         line = self.link.provision()
         if not line.startswith("PROV "):
@@ -146,7 +150,8 @@ class Demo:
     def testkey(self):
         """Back to the public 3GPP Test Set 1 key (also what a reboot does)."""
         reply = self.link.test_key()
-        self.net, self.last = Network(), None
+        fresh = getattr(self.net, "fresh", None)  # same kind of network (ours or Osmocom), on the test key
+        self.net, self.last = (fresh() if fresh else Network()), None
         log = [f"SIM: {reply}: back to the public test key {self.net.k_fp}"]
         return dict(ok=reply == "OK", title="Test key", verdict="TEST KEY ACTIVE", log=log)
 
@@ -174,8 +179,8 @@ def open_link(a):
         from fake_sim import FakeLink
         return FakeLink()
     import serial
-    from sim_link import default_port, usb_serial_ports
-    port = a.port or default_port()
+    from sim_link import find_port, usb_serial_ports
+    port = a.port or find_port()
     try:
         return SimLink(port)
     except serial.SerialException as e:
