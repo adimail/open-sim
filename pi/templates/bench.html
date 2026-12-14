@@ -1,0 +1,12 @@
+{% extends "base.html" %}
+{% block content %}
+<main id="benchview" class="bench">
+{% include "partials/device.html" %}
+{% include "partials/procedure.html" %}
+{% include "partials/trace.html" %}
+</main>
+
+{% include "partials/subscribers.html" %}
+
+<div class="overlay" id="overlay" hidden></div>
+{% endblock %}
