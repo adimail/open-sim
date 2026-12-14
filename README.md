@@ -118,6 +118,7 @@ The dashboard also shows **"Inside the SIM"**: the five steps of each authentica
 | `sim detect` | same as `sim info`; the SIM shows `SIM READY` on its screen |
 | `sim imsi <15 digits>` | `OK`: the station writes the subscriber number (saved with a chip-made key) |
 | `sim summary` | `S OK <n> MAC <n> REPLAY <n>`: the SIM's own counts since its current key |
+| `sim trace` | `T MAC OK\|BAD SQN_RX <hex>\|- SQN_HI <hex> RESULT ACCEPT\|FAKE\|REPLAY`: what the SIM itself checked in the last challenge. Verdicts and counters only, never XMAC, AK, CK or IK. The station's diagram shows these instead of guessing them. |
 | bad input | `ERR bad hex` |
 
 ---
@@ -166,8 +167,8 @@ Both implementations (chip Rust and Pi Python) reproduce **3GPP TS 35.208 Test S
 | f5 (AK) / f5\* (AK\*) | `aa689c648370` / `451e8beca43b` |
 
 - **On the real chip** with its hardware AES, this challenge returns exactly `DB08 A54211D5E3BA50BF 10 B40BA9A3…F8CB 10 F769BCD7…3441`.
-- **Laptop tests:** `cd host-tests && cargo test`: 29/29 (the chip's own source files, compiled for the laptop), including the full key lifecycle and the station commands.
-- **Python tests:** `cd pi && uv run python -m unittest test_offline`: 29/29, including "Python AUTN = Rust AUTN", unsealing a chip-made key and the whole provisioning bench.
+- **Laptop tests:** `cd host-tests && cargo test`: 31/31 (the chip's own source files, compiled for the laptop), including the full key lifecycle and the station commands.
+- **Python tests:** `cd pi && uv run python -m unittest test_offline`: 38/38, including "Python AUTN = Rust AUTN", unsealing a chip-made key and the whole provisioning bench.
 - **Stress:** 10 rounds of login + replay + fake on the chip, all correct, 30 OLED updates.
 
 ---

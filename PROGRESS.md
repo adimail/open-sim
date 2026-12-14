@@ -9,14 +9,14 @@
 - Provisioning station (Pi), redesigned as "Bench 001": paper/carbon instrument style, IBM Plex fonts (offline), live OLED readback from the chip (`sim screen`), live sequence diagram with chip response times, protocol trace with timings and plain decode, printable acceptance certificate, Subscribers list (no keys), unplug detection. Tested with the simulated SIM only; not yet on the board or reviewed in a browser.
 - SIM survives power-off: key (wrapped by the chip's keystore), IMSI and replay counter in two RRAM app slots; retire wipes them. Host-tested, firmware builds. Not yet on the board.
 - Detect is automatic: the station reads the SIM on connect, forgets it on unplug, and reconnects by itself once when it is plugged back in (5 s settle, `boot` sent once). Tested with the simulated SIM only.
+- `sim trace`: the SIM reports its own checks (MAC OK/BAD, SQN received vs highest, verdict); the station's diagram uses them and falls back to the reply on older firmware. Host-tested, firmware builds. Not yet on the board.
 - README: target user, provisioning station, key lifecycle, why the Baochip-1x.
 
-Tests: host 29/29, Python 31/31 (`uv run python -m unittest test_offline`).
+Tests: host 31/31, Python 38/38 (`uv run python -m unittest test_offline`).
 
 ## Left (in order)
 1. On the board: flash `apps.uf2`, run the bench end to end (Detect, Issue, Register, Verify), check the OLED at each step; unplug and replug, check the SIM is still the same subscriber.
 2. Review the new UI in a browser; fix what looks off. Next.
-3. `sim trace` (the chip reports its own checks).
-4. Key in its own Xous server (MMU isolation).
-5. SIM profiles: enterprise, iot, operator.
-6. Video, public repo, submission.
+3. Key in its own Xous server (MMU isolation).
+4. SIM profiles: enterprise, iot, operator.
+5. Video, public repo, submission.

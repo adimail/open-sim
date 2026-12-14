@@ -144,6 +144,8 @@ class Walkthrough:
                 r["sw"] = sw
         p["refs"]["send"] = d.link.wire_n
         r["reply"] = next((w["text"] for w in reversed(d.link.wire) if w["dir"] == "<"), "")
+        r["trace"] = d.link.trace()  # the SIM's own record of what it checked
+        p["refs"]["trace"] = d.link.wire_n
         if sw == SW_OK and data[:2] == b"\xdb\x08":
             r["res"] = data[2:10].hex()
             r["res_ok"] = p["issuer"].check_res(ch, data[2:10])
@@ -164,7 +166,8 @@ class Walkthrough:
         send = refs.get("send")
         where = {"Identity": refs.get("id"), "Current key": refs.get("info"),
                  "Delivery": send - 1 if send else None, "Key is born": send, "Sealed for the operator": send,
-                 "Network authentication": send, "Freshness": send, "Response": send}
+                 "Network authentication": refs.get("trace") or send, "Freshness": refs.get("trace") or send,
+                 "Response": send}
         for st in steps:
             st["ref"] = where.get(st["title"]) if st["state"] not in ("pending", "skip") else None
         return dict(name=p["name"], steps=steps, send_at=p["send_at"], sent=p["sent"] is not None,
@@ -266,12 +269,14 @@ class Walkthrough:
                   ("Network authentication", "Freshness", "Response")]
             return s
 
-        mac_fail = r["sw"] == SW_MAC_FAIL
+        t = r.get("trace")  # the SIM's own verdicts (`sim trace`); None on older firmware
+        mac_fail = (not t["mac_ok"]) if t else r["sw"] == SW_MAC_FAIL
+        said = val("Reported by", "the SIM itself (sim trace)" if t else "the station, from the reply")
         if r.get("resynced") is not None:
             s[-1]["values"].append(val("Resync", f"SIM was at SQN {r['resynced']}; network caught up and resent"))
         s.append(step("Network authentication", "The SIM recomputes the signature with its own key.", "sim",
                       [val("Received MAC", grp(ch.autn.hex()[16:]), ch.autn.hex()[16:].upper()),
-                       val("SIM verdict", "NO MATCH" if mac_fail else "MATCH")],
+                       val("SIM verdict", "NO MATCH" if mac_fail else "MATCH"), said],
                       state="block" if mac_fail else "pass"))
         if mac_fail:
             s.append(step("Freshness", "Not reached: the SIM stopped at the signature.", "sim", state="skip"))
@@ -279,17 +284,20 @@ class Walkthrough:
                           [val("Status", "98 62 · authentication error")], state="block",
                           arrow=arrow("sim", "network", "98 62")))
             return s
-        hi = info["sqn"]
+        hi = t["sqn_hi"] if t else info["sqn"]
+        got = t["sqn_rx"] if t and t["sqn_rx"] is not None else ch.sqn
         if "auts" in r:
-            hi = r.get("highest", hi)
+            hi = t["sqn_hi"] if t else r.get("highest", hi)
             s.append(step("Freshness", "The SIM rejects any sequence number it has already seen.", "sim",
-                          [val("Received", str(ch.sqn)), val("Highest accepted", f"{hi} · stale")], state="block"))
+                          [val("Received", str(got)), val("Highest accepted", f"{hi} · stale"), said],
+                          state="block"))
             s.append(step("Response", "The SIM refuses and sends a resynchronisation token instead of an answer.",
                           "sim", [val("AUTS", grp(r["auts"]), r["auts"].upper())], state="block",
                           arrow=arrow("sim", "network", "DC · resync")))
             return s
         s.append(step("Freshness", "The SIM rejects any sequence number it has already seen.", "sim",
-                      [val("Received", str(ch.sqn)), val("Highest accepted", f"{hi} · fresh")], state="pass"))
+                      [val("Received", str(got)), val("Highest accepted", f"{hi} · fresh"), said],
+                      state="pass"))
         ok = r.get("res_ok")
         s.append(step("Response", "The SIM returns its answer; the network compares it with its own.", "sim",
                       [val("RES (SIM)", grp(r["res"]), r["res"].upper()),

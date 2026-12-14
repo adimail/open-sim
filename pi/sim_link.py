@@ -13,7 +13,8 @@ from collections import deque
 import serial
 
 PACE_S = 0.002  # gap between characters; 2 ms is proven over 70+ long lines
-REPLY_PREFIXES = ("R ", "OK", "ERR", "IMSI ", "PROV ", "S ", "SCREEN ")
+REPLY_PREFIXES = ("R ", "OK", "ERR", "IMSI ", "PROV ", "S ", "SCREEN ", "T ", "sim [")  # "sim [": usage line
+# (an unknown command on older firmware): answer at once instead of a 5 s timeout
 
 
 def default_port() -> str:
@@ -22,6 +23,19 @@ def default_port() -> str:
 
 class SimError(Exception):
     pass
+
+
+def parse_trace(line: str) -> dict | None:
+    """'T MAC OK SQN_RX 000000000012 SQN_HI 000000000011 RESULT ACCEPT' -> dict."""
+    p = line.split()
+    if len(p) != 9 or p[0] != "T":
+        return None
+    d = dict(zip(p[1::2], p[2::2]))
+    try:
+        return dict(mac_ok=d["MAC"] == "OK", sqn_rx=None if d["SQN_RX"] == "-" else int(d["SQN_RX"], 16),
+                    sqn_hi=int(d["SQN_HI"], 16), result=d["RESULT"])
+    except (KeyError, ValueError):
+        return None
 
 
 class SimLink:
@@ -101,7 +115,7 @@ class SimLink:
                 raise SimError(f"no reply to {line!r} within {self.timeout}s (frozen? press RESET)")
             if got.startswith(REPLY_PREFIXES):
                 t1 = time.perf_counter()
-                self._record("<", got, round((t1 - t0) * 1000, 1), round((t1 - t_sent) * 1000, 2))
+                self._record("<", got, round((t1 - t0) * 1000, 2), round((t1 - t_sent) * 1000, 2))
                 return got
 
     # ---- protocol ----
@@ -128,6 +142,11 @@ class SimLink:
     def screen(self) -> str:
         """'SCREEN <DRAWN|NOPANEL|NONE> <text>': what the SIM last put on its own OLED."""
         return self.command("sim screen")
+
+    def trace(self) -> dict | None:
+        """The SIM's own record of its last challenge check ('T MAC OK SQN_RX … SQN_HI … RESULT …').
+        None on firmware without `sim trace`, or before any challenge."""
+        return parse_trace(self.command("sim trace"))
 
     def summary(self) -> str:
         """'S OK <n> MAC <n> REPLAY <n>': the SIM's own counts since its current key."""

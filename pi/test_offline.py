@@ -396,3 +396,134 @@ class TestAutoDetect(unittest.TestCase):
             open(port, "w").close()  # plugged back in
             b.state(); b.state(); time.sleep(0.05); b.state()
             self.assertEqual(len(calls), 1)  # one connect per plug-in, never a retry loop
+
+
+class TestSimTrace(unittest.TestCase):
+    """`sim trace`: the SIM reports its own checks; the station shows them instead of guessing."""
+
+    def setUp(self):
+        from fake_sim import FakeLink
+        from login import Demo
+        from walkthrough import Walkthrough
+        self.link = FakeLink()
+        self.net = Network()
+        self.w = Walkthrough(Demo(self.link, self.net))
+
+    def auth(self, sqn, break_mac=False):
+        ch = self.net.challenge(sqn=sqn)
+        apdu = ch.apdu()
+        if break_mac:
+            apdu = apdu[:-2] + ("00" if apdu[-2:] != "00" else "01")
+        return self.link.command("sim apdu " + apdu)
+
+    def test_parse(self):
+        from sim_link import parse_trace
+        self.assertEqual(parse_trace("T MAC OK SQN_RX 000000000012 SQN_HI 000000000011 RESULT ACCEPT"),
+                         dict(mac_ok=True, sqn_rx=0x12, sqn_hi=0x11, result="ACCEPT"))
+        self.assertEqual(parse_trace("T MAC BAD SQN_RX - SQN_HI 000000000011 RESULT FAKE")["sqn_rx"], None)
+        for bad in ("T NONE", "", "R 9000", "T MAC OK SQN_RX zz SQN_HI 0 RESULT ACCEPT",
+                    "sim [info|detect|apdu <hex>]"):
+            self.assertIsNone(parse_trace(bad), bad)
+
+    def test_simulated_sim_matches_the_chip_format(self):
+        # the same three lines the chip's own test expects (usim.rs trace_reports_the_sims_own_checks)
+        self.assertEqual(self.link.command("sim trace"), "T NONE")
+        self.assertTrue(self.auth(0x12).startswith("R DB08"))
+        self.assertEqual(self.link.command("sim trace"), "T MAC OK SQN_RX 000000000012 SQN_HI 000000000000 RESULT ACCEPT")
+        self.assertTrue(self.auth(0x12).startswith("R DC0E"))
+        self.assertEqual(self.link.command("sim trace"), "T MAC OK SQN_RX 000000000012 SQN_HI 000000000012 RESULT REPLAY")
+        self.assertEqual(self.auth(0x13, break_mac=True), "R 9862")
+        self.assertEqual(self.link.command("sim trace"), "T MAC BAD SQN_RX - SQN_HI 000000000012 RESULT FAKE")
+        shown = self.link.screen()
+        self.link.command("sim trace")
+        self.assertEqual(self.link.screen(), shown)  # reading the trace never draws on the screen
+        self.link.provision()
+        self.assertEqual(self.link.command("sim trace"), "T NONE")  # a new key starts a new history
+
+    def _scenario(self, name):
+        self.w.prepare(name)
+        return self.w.send()
+
+    def test_steps_come_from_the_sims_trace(self):
+        for name, mac, result in (("login", True, "ACCEPT"), ("fake", False, "FAKE"),
+                                  ("wrongkey", False, "FAKE"), ("replay", True, "REPLAY")):
+            v = self._scenario(name)
+            t = self.w.p["sent"]["trace"]
+            self.assertEqual((t["mac_ok"], t["result"]), (mac, result), name)
+            steps = {s["title"]: s for s in v["steps"]}
+            auth = steps["Network authentication"]
+            self.assertIn(("Reported by", "the SIM itself (sim trace)"),
+                          [(x["label"], x["value"]) for x in auth["values"]], name)
+            ref = next(w for w in self.link.wire if w["n"] == auth["ref"])
+            self.assertTrue(ref["text"].startswith("T MAC"), name)  # hover finds the chip's own line
+            if mac:
+                fresh = {x["label"]: x["value"] for x in steps["Freshness"]["values"]}
+                self.assertEqual(fresh["Received"], str(t["sqn_rx"]))
+                self.assertTrue(fresh["Highest accepted"].startswith(str(t["sqn_hi"])))
+
+    def test_older_firmware_falls_back_without_hanging(self):
+        real = self.link.sim.handle
+        self.link.sim.handle = lambda line: ("sim [info|detect|apdu <hex>|summary|screen]"
+                                             if line.strip() == "sim trace" else real(line))
+        v = self._scenario("fake")
+        self.assertIsNone(self.w.p["sent"]["trace"])
+        auth = next(s for s in v["steps"] if s["title"] == "Network authentication")
+        self.assertIn(("Reported by", "the station, from the reply"),
+                      [(x["label"], x["value"]) for x in auth["values"]])
+        self.assertEqual(v["result"]["tone"], "blocked")
+
+    def test_decode(self):
+        from trace import decode
+        self.assertEqual(decode(">", "sim trace"), "ask the SIM what it checked in the last challenge")
+        self.assertIn("fake network", decode("<", "T MAC BAD SQN_RX - SQN_HI 000000000012 RESULT FAKE"))
+        self.assertIn("already used", decode("<", "T MAC OK SQN_RX 000000000012 SQN_HI 000000000012 RESULT REPLAY"))
+        self.assertEqual(decode("<", "T NONE"), "no challenge checked yet")
+        self.assertEqual(decode("<", "sim [info|apdu <hex>]"), "unknown command on this firmware")
+
+
+class TestSerialRead(unittest.TestCase):
+    """The real serial path: replies are taken as soon as they arrive, and an unknown command
+    (usage line from older firmware) answers at once instead of timing out."""
+
+    class Port:
+        def __init__(self, data):
+            self.data, self.sent = bytearray(data), bytearray()
+        @property
+        def in_waiting(self):
+            return len(self.data)
+        def read(self, n):
+            out, self.data[:n] = bytes(self.data[:n]), b""
+            return out
+        def write(self, b):
+            self.sent += b
+        def flush(self):
+            pass
+
+    def link(self, data):
+        from collections import deque
+        from sim_link import SimLink
+        import sim_link
+        sim_link.PACE_S, self._pace = 0, sim_link.PACE_S
+        l = SimLink.__new__(SimLink)
+        l.s, l._buf, l.timeout = self.Port(data), b"", 1.0
+        l.wire, l.wire_n = deque(maxlen=40), 0
+        return l
+
+    def tearDown(self):
+        import sim_link
+        sim_link.PACE_S = self._pace
+
+    def test_echo_and_logs_are_skipped_and_timing_recorded(self):
+        l = self.link(b"sim trace\r\nINFO: log\r\nT MAC OK SQN_RX 000000000001 SQN_HI 000000000000 RESULT ACCEPT\r\n")
+        self.assertEqual(l.trace()["result"], "ACCEPT")
+        self.assertEqual(bytes(l.s.sent), b"sim trace\r\n")
+        rx = l.wire[-1]
+        self.assertEqual(rx["dir"], "<")
+        self.assertLessEqual(rx["resp"], rx["rtt"])
+
+    def test_usage_line_is_an_answer(self):
+        import time
+        l = self.link(b"sim trace\r\nsim [info|detect|apdu <hex>]\r\n")
+        t0 = time.perf_counter()
+        self.assertIsNone(l.trace())
+        self.assertLess(time.perf_counter() - t0, 0.5)

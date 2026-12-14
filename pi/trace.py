@@ -23,6 +23,7 @@ COMMANDS = {
     "summary": "ask for the SIM's own counts",
     "screen": "read back what the SIM's screen shows",
     "reset-sqn": "reset the replay counter (demo helper)",
+    "trace": "ask the SIM what it checked in the last challenge",
 }
 
 
@@ -62,6 +63,19 @@ def decode(direction: str, text: str) -> str:
         return "identity, key fingerprint, highest accepted counter"
     if t.startswith("PROV "):
         return "new key: fingerprint + sealed copy (never the key)"
+    if t == "T NONE":
+        return "no challenge checked yet"
+    if t.startswith("T "):
+        from sim_link import parse_trace
+        tr = parse_trace(t)
+        if not tr:
+            return ""
+        if not tr["mac_ok"]:
+            return f"SIM: signature wrong, fake network (highest accepted {tr['sqn_hi']})"
+        verdict = {"ACCEPT": "fresh, accepted", "REPLAY": "already used, refused"}.get(tr["result"], tr["result"])
+        return f"SIM: signature right; counter {tr['sqn_rx']} vs highest {tr['sqn_hi']}: {verdict}"
+    if t.startswith("sim ["):
+        return "unknown command on this firmware"
     if t.startswith("S "):
         return "the SIM's own counts since its current key"
     if t.startswith("SCREEN "):

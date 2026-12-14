@@ -68,7 +68,7 @@ pub const SW_CLA: u16 = 0x6E00;
 
 const HEX: &[u8; 16] = b"0123456789ABCDEF";
 
-pub const USAGE: &str = "sim [info|detect|apdu <hex>|reset-sqn|provision|test-key|imsi <15 digits>|summary|screen]";
+pub const USAGE: &str = "sim [info|detect|apdu <hex>|reset-sqn|provision|test-key|imsi <15 digits>|summary|screen|trace]";
 
 pub fn to_hex(bytes: &[u8]) -> String {
     let mut s = String::with_capacity(bytes.len() * 2);
@@ -116,6 +116,42 @@ fn ct_eq(a: &[u8], b: &[u8]) -> bool {
     a.len() == b.len() && a.iter().zip(b).fold(0u8, |acc, (x, y)| acc | (x ^ y)) == 0
 }
 
+/// What the SIM itself decided about the last challenge (`sim trace`). Only verdicts and
+/// counters: never XMAC, AK, CK or IK, which would help an attacker forge a challenge.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Trace {
+    pub mac_ok: bool,
+    /// The SQN the challenge carried; only meaningful once the MAC matched.
+    pub sqn_rx: Option<u64>,
+    /// The highest SQN the SIM had accepted before this challenge.
+    pub sqn_hi: u64,
+    pub result: Verdict,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Verdict {
+    Accept,
+    Fake,
+    Replay,
+}
+
+pub fn trace_line(t: Option<Trace>) -> String {
+    let Some(t) = t else { return "T NONE".to_string() };
+    let rx = t.sqn_rx.map(|n| to_hex(&sqn_to_bytes(n))).unwrap_or_else(|| "-".to_string());
+    let result = match t.result {
+        Verdict::Accept => "ACCEPT",
+        Verdict::Fake => "FAKE",
+        Verdict::Replay => "REPLAY",
+    };
+    format!(
+        "T MAC {} SQN_RX {} SQN_HI {} RESULT {}",
+        if t.mac_ok { "OK" } else { "BAD" },
+        rx,
+        to_hex(&sqn_to_bytes(t.sqn_hi)),
+        result
+    )
+}
+
 pub struct Usim {
     mil: Milenage,
     ki_fp: String,
@@ -129,6 +165,8 @@ pub struct Usim {
     selected: Option<u16>,
     /// Highest SQN accepted so far (48-bit). Saved with a chip-made key (`persist.rs`).
     sqn_ms: u64,
+    /// The SIM's own record of its last challenge check (`sim trace`). RAM only.
+    last: Option<Trace>,
 }
 
 impl Usim {
@@ -144,6 +182,7 @@ impl Usim {
             n_replay: 0,
             selected: None,
             sqn_ms: 0,
+            last: None,
         }
     }
 
@@ -181,6 +220,7 @@ impl Usim {
         self.n_ok = 0;
         self.n_mac = 0;
         self.n_replay = 0;
+        self.last = None;
         let sealed = keys::seal(&keys::DEMO_TRANSPORT_KEY, ki);
         format!("PROV KI_FP {} SEALED {}", self.ki_fp, to_hex(&sealed))
     }
@@ -214,6 +254,7 @@ impl Usim {
         match sub {
             "info" | "detect" => self.info(),
             "summary" => self.summary(),
+            "trace" => trace_line(self.last),
             "imsi" => match imsi_to_ef(rest) {
                 Some(ef) => {
                     self.imsi = rest.to_string();
@@ -328,14 +369,18 @@ impl Usim {
         let (xmac, _) = self.mil.f1(rand, &sqn, &amf);
 
         // 1. Is the network genuine?
+        let sqn_hi = self.sqn_ms;
         if !ct_eq(&xmac, &autn[8..16]) {
             self.n_mac += 1;
+            self.last = Some(Trace { mac_ok: false, sqn_rx: None, sqn_hi, result: Verdict::Fake });
             return sw(SW_MAC_FAIL);
         }
+        let sqn_rx = Some(sqn_from_bytes(&sqn));
 
         // 2. Is the challenge fresh? If not: sync failure, with AUTS so the network can resync.
         if sqn_from_bytes(&sqn) <= self.sqn_ms {
             self.n_replay += 1;
+            self.last = Some(Trace { mac_ok: true, sqn_rx, sqn_hi, result: Verdict::Replay });
             let sqn_ms = sqn_to_bytes(self.sqn_ms);
             let ak_star = self.mil.f5star(rand);
             let (_, mac_s) = self.mil.f1(rand, &sqn_ms, &[0x00, 0x00]);
@@ -351,6 +396,7 @@ impl Usim {
         // 3. Accept: remember SQN, answer RES, CK, IK.
         self.sqn_ms = sqn_from_bytes(&sqn);
         self.n_ok += 1;
+        self.last = Some(Trace { mac_ok: true, sqn_rx, sqn_hi, result: Verdict::Accept });
         let mut out = vec![0xDB, 0x08];
         out.extend_from_slice(&v.res);
         out.push(0x10);
@@ -562,6 +608,60 @@ mod tests {
         assert_eq!(r.handle_command("apdu 00A4000402 6F07"), "R 9000");
         assert_eq!(r.handle_command("apdu 00B0000009"), format!("R {} 9000", to_hex(&imsi_to_ef("001010000000007").unwrap())));
         assert!(Usim::restore(&ki, "12345", 0).is_none());
+    }
+
+    /// `sim trace`: the SIM's own record of each check, with nothing secret in it.
+    #[test]
+    fn trace_reports_the_sims_own_checks() {
+        let mut s = Usim::new_test_set_1();
+        assert_eq!(s.handle_command("trace"), "T NONE");
+        let m = Milenage::with_op(&TEST_K, &TEST_OP);
+        let rand: [u8; 16] = hx(RAND1).try_into().unwrap();
+
+        // genuine login: MAC OK, SQN 0x12 is above the highest (0), accepted
+        let good = format!("apdu {}", auth_apdu(&rand, &make_autn(&m, &rand, 0x12, [0x80, 0x00])));
+        assert!(s.handle_command(&good).starts_with("R DB08"));
+        assert_eq!(s.handle_command("trace"), "T MAC OK SQN_RX 000000000012 SQN_HI 000000000000 RESULT ACCEPT");
+
+        // the same challenge again: MAC still OK (it is genuine), but SQN is not fresh
+        assert!(s.handle_command(&good).starts_with("R DC0E"));
+        assert_eq!(s.handle_command("trace"), "T MAC OK SQN_RX 000000000012 SQN_HI 000000000012 RESULT REPLAY");
+
+        // a fake network: the MAC fails, so the SQN it carries means nothing and is not reported
+        let mut bad = make_autn(&m, &rand, 0x13, [0x80, 0x00]);
+        bad[15] ^= 1;
+        assert_eq!(s.handle_command(&format!("apdu {}", auth_apdu(&rand, &bad))), "R 9862");
+        assert_eq!(s.handle_command("trace"), "T MAC BAD SQN_RX - SQN_HI 000000000012 RESULT FAKE");
+
+        // reading the trace changes nothing, and other commands don't touch it
+        assert_eq!(s.handle_command("trace"), "T MAC BAD SQN_RX - SQN_HI 000000000012 RESULT FAKE");
+        s.handle_command("apdu 00A4000402 6F07");
+        assert!(s.handle_command("trace").ends_with("RESULT FAKE"));
+        assert_eq!(screen_message("trace", &s.handle_command("trace")), None);
+
+        // a new key starts a new history
+        let ki: [u8; 16] = core::array::from_fn(|i| i as u8 ^ 0x5A);
+        s.provision(&ki);
+        assert_eq!(s.handle_command("trace"), "T NONE");
+    }
+
+    /// The trace must never carry key-derived values: only OK/BAD, SQNs and the verdict.
+    #[test]
+    fn trace_carries_nothing_secret() {
+        let mut s = Usim::new_test_set_1();
+        let m = Milenage::with_op(&TEST_K, &TEST_OP);
+        let rand: [u8; 16] = hx(RAND1).try_into().unwrap();
+        let mut autn = make_autn(&m, &rand, 7, [0x80, 0x00]);
+        autn[8] ^= 0xFF;
+        s.handle_command(&format!("apdu {}", auth_apdu(&rand, &autn)));
+        let line = s.handle_command("trace");
+        let mut real = autn;
+        real[8] ^= 0xFF;
+        let v = m.f2345(&rand);
+        for secret in [to_hex(&real[8..16]), to_hex(&v.ak), to_hex(&v.ck), to_hex(&v.ik), to_hex(&v.res)] {
+            assert!(!line.contains(&secret), "{secret} leaked in {line}");
+        }
+        assert_eq!(line.split_whitespace().count(), 9);
     }
 
     /// Test Set 1 challenge end to end: SIM answers with the spec's RES, CK, IK.

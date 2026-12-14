@@ -57,6 +57,7 @@ class FakeSim:
         self.k, self.m, self.fp, self.src = k, Milenage(k, op=TEST_OP), fingerprint(k), src
         self.sqn_ms, self.selected = 0, None
         self.counts = dict(OK=0, MAC=0, REPLAY=0)
+        self.last = None  # (mac, sqn_rx, sqn_hi, result): `sim trace`
         if src == "test":
             self.imsi, self.ef_imsi = "001010000000001", EF[0x6F07]
 
@@ -85,6 +86,11 @@ class FakeSim:
         if sub in ("info", "detect"):
             return (f"IMSI {self.imsi} KI_FP {self.fp} SQN {self.sqn_ms:012X} KEY {self.src} "
                     f"SAVED {'yes' if self.saved else 'no'}")
+        if sub == "trace":
+            if not self.last:
+                return "T NONE"
+            mac, rx, hi, res = self.last
+            return f"T MAC {mac} SQN_RX {'-' if rx is None else f'{rx:012X}'} SQN_HI {hi:012X} RESULT {res}"
         if sub == "summary":
             c = self.counts
             return f"S OK {c['OK']} MAC {c['MAC']} REPLAY {c['REPLAY']}"
@@ -135,18 +141,22 @@ class FakeSim:
             res, ck, ik, ak = self.m.f2345(rand)
             sqn = bytes(x ^ y for x, y in zip(autn[:6], ak))
             xmac, _ = self.m.f1(rand, sqn, autn[6:8])
+            hi = self.sqn_ms
             if xmac != autn[8:16]:
                 self.counts["MAC"] += 1
+                self.last = ("BAD", None, hi, "FAKE")
                 return bytes.fromhex("9862")
             n = int.from_bytes(sqn, "big")
             if n <= self.sqn_ms:
                 self.counts["REPLAY"] += 1
+                self.last = ("OK", n, hi, "REPLAY")
                 ms = self.sqn_ms.to_bytes(6, "big")
                 ak_star = self.m.f5star(rand)
                 _, mac_s = self.m.f1(rand, ms, bytes(2))
                 return b"\xdc\x0e" + bytes(x ^ y for x, y in zip(ms, ak_star)) + mac_s + bytes.fromhex("9000")
             self.sqn_ms = n
             self.counts["OK"] += 1
+            self.last = ("OK", n, hi, "ACCEPT")
             return b"\xdb\x08" + res + b"\x10" + ck + b"\x10" + ik + bytes.fromhex("9000")
         return bytes.fromhex("6D00")
 
