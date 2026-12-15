@@ -19,6 +19,7 @@ const S = { st: null, station: null, wire: [], screen: null, wt: null, wi: 0, bu
 // ---------------------------------------------------------------- server
 async function post(path, body) {
   const r = await fetch(path, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body || {}) });
+  if (r.status === 401) { location.href = "/login"; return {}; }  // logged out: the station needs its password
   const j = absorb(await r.json());
   if (j.error) toast(j.error, "bad");
   return j;
@@ -34,6 +35,7 @@ function toast(text, tone = "ok") {
 }
 async function getState() {
   const r = await fetch("/api/state");
+  if (r.status === 401) { location.href = "/login"; throw new Error("login"); }
   const st = await r.json();
   S.st = st;
   absorb({ wire: st.wire, screen: st.screen, station: st.station, error: st.error, setup: st.setup });
@@ -656,6 +658,7 @@ function paletteItems() {
     { t: "Issue a SIM", k: "page", sub: "Setup, part 4", run: () => go("bench") },
     { t: "Subscribers", k: "page", run: () => go("subs") },
     ...STATIONS.map((x, i) => ({ t: `${x.n} ${x.t}`, k: "step", sub: i > sg ? "locked: finish the step before" : x.s, off: i > sg || !connected() || !ready(), run: () => go("bench", i) })),
+    { t: "Log out", k: "action", sub: "only for other computers; the station's own screen needs no login", run: () => { location.href = "/logout"; } },
     { t: theme() === "dark" ? "Switch to light mode" : "Switch to dark mode", k: "action", run: () => setTheme(theme() === "dark" ? "light" : "dark", true) },
     { t: S.trace ? "Hide the wire log" : "Show the wire log", k: "action", run: () => { S.trace = !S.trace; localStorage.setItem("opensim.wirelog", S.trace ? "on" : "off"); go("bench"); } },
     ...rows.map(r => ({ t: r.label || r.imsi, k: "SIM", sub: `${imsiFmt(r.imsi)} · ${r.fp} · ${r.result || "not tested"}`,

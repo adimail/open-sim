@@ -112,7 +112,7 @@ Put all logic in **pure Rust files with no Xous dependencies**, like `simkey.rs`
 |---|---|
 | `sim info` | `IMSI 001010000000001 KI_FP <first4>…<last4> SQN <12 hex>` |
 | `sim apdu <hex>` | `R <response hex incl. status word>`, e.g. `R 9000` |
-| `sim reset-sqn` | `OK` (demo helper: SQN back to 0, in RAM only) |
+| `sim admin` | `ADM CHALLENGE <hex>`, then `sim admin <MAC_KT(challenge, command)>` → `OK`; unlocks that one command (imsi, provision or test-key). `sim reset-sqn` was removed |
 
 **Rules:**
 - Output must be **exactly one line** starting with `R ` or `OK`, so the Pi can parse it.

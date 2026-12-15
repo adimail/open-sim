@@ -1,6 +1,6 @@
 """Another system using the SIM bench: only the Python standard library, so it runs on any computer.
 
-    python api_client.py --url http://192.168.137.195:5000           # the SIM on the bench + all subscribers
+    python api_client.py --url http://192.168.137.195:5000 --password <station password>
     python api_client.py --url http://192.168.137.195:5000 --watch   # live: one line per change
 
 It stands in for whatever an operator already runs (inventory, factory system, IoT platform)
@@ -9,6 +9,7 @@ and reads only the read-only /api/v1 endpoints: fingerprints, never keys.
 import argparse
 import http.client
 import json
+import os
 import time
 import urllib.error
 import urllib.request
@@ -17,8 +18,14 @@ import urllib.request
 ERRORS = (urllib.error.URLError, OSError, http.client.HTTPException, ValueError, KeyError, TypeError)
 
 
+PASSWORD = None  # the station's password (--password or OPENSIM_PASSWORD), sent as a bearer token
+
+
 def get(url: str, path: str) -> dict:
-    with urllib.request.urlopen(url.rstrip("/") + path, timeout=5) as r:
+    req = urllib.request.Request(url.rstrip("/") + path)
+    if PASSWORD:
+        req.add_header("Authorization", f"Bearer {PASSWORD}")
+    with urllib.request.urlopen(req, timeout=5) as r:
         return json.load(r)
 
 
@@ -71,7 +78,11 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--url", default="http://127.0.0.1:5000", help="the bench, e.g. http://192.168.137.195:5000")
     ap.add_argument("--watch", action="store_true", help="keep running and print each change")
+    ap.add_argument("--password", default=os.environ.get("OPENSIM_PASSWORD"),
+                    help="the station's password (printed when it starts); or set OPENSIM_PASSWORD")
     a = ap.parse_args()
+    global PASSWORD
+    PASSWORD = a.password
     try:
         snap = snapshot(a.url)
     except ERRORS as e:

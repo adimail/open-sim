@@ -34,6 +34,22 @@ def fingerprint(key: bytes) -> str:
     return _aes_ecb(key, bytes(16))[:3].hex()
 
 
+def admin_answer(challenge: bytes, command: str, transport_key: bytes = DEMO_TRANSPORT_KEY) -> bytes:
+    """The answer that unlocks ONE admin command on the chip (keys::admin_answer in keys.rs):
+    CBC-MAC under the transport key over the challenge (command length folded into its last
+    byte) and then the exact command text, padded 80 00…. Bound to that command only."""
+    cmd = command.encode()
+    if len(cmd) > 255 or len(challenge) != 16:
+        raise ValueError("command too long or bad challenge")
+    first = bytearray(challenge)
+    first[15] ^= len(cmd)
+    x = _aes_ecb(transport_key, bytes(first))
+    padded = cmd + b"\x80" + bytes((-(len(cmd) + 1)) % 16)
+    for i in range(0, len(padded), 16):
+        x = _aes_ecb(transport_key, bytes(a ^ b for a, b in zip(x, padded[i:i + 16])))
+    return x
+
+
 def seal(block: bytes, transport_key: bytes = DEMO_TRANSPORT_KEY) -> bytes:
     """AES_KT(block): one 16-byte value (a key or OPc) sealed for the operator, as the chip seals Ki."""
     return _aes_ecb(transport_key, block)

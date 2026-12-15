@@ -235,7 +235,7 @@ sim apdu 00B0000009       → R 080910100000000010 9000
 cd pi && uv sync
 uv run python boot_chip.py        # sends `boot` once if the board is in bootloader mode
 uv run python login.py all        # 5 scenarios → 5/5
-bash run_dashboard.sh             # bench on http://<pi-ip>:5000
+bash run_dashboard.sh             # bench on http://<pi-ip>:5000; prints the password other computers log in with
 ```
 
 On a laptop add `--port COM8` (Windows) or `--port /dev/cu.usbmodem…` (Mac). On the Pi use a black USB 2.0 port.
@@ -252,12 +252,13 @@ On a laptop add `--port COM8` (Windows) or `--port /dev/cu.usbmodem…` (Mac). O
 | `sim info`                       | `IMSI … KI_FP <fp> SQN … KEY test\|chip SAVED … VAULT <pid> SHELL <pid>`            |
 | `sim apdu <hex>`                 | `R [data] <SW>`, e.g. `R DB08… 9000`, `R 9862`, `R DC0E…`                           |
 | `sim provision`                  | `PROV KI_FP <fp> SEALED <32 hex>`: new key from the TRNG                            |
-| `sim imsi <15 digits>`           | `OK`: write the subscriber number                                                   |
+| `sim imsi <15 digits>`           | `OK`: write the subscriber number (admin)                                           |
 | `sim aes-check`                  | `AES HW aes::zkn::Aes128 … ms \| SW aes::soft::Aes128Soft … ms \| x… \| FIPS197 ok \| SAME ok \| TS1 RES … ok` |
 | `sim summary`                    | `S OK <n> MAC <n> REPLAY <n>`: the SIM's own counts                                 |
 | `sim trace`                      | `T MAC OK\|BAD … RESULT ACCEPT\|FAKE\|REPLAY`: what the SIM checked (verdicts only) |
 | `sim detect` · `sim screen`      | Show `SIM READY` · read back the OLED text                                          |
-| `sim reset-sqn` · `sim test-key` | Reset the replay counter · retire the key                                           |
+| `sim admin` · `sim admin <answer>` | `ADM CHALLENGE <32 hex>` · `OK`; the next command (`imsi`, `provision` or `test-key`) runs only if the answer is a MAC under the transport key over the challenge and **that exact command** |
+| `sim test-key`                   | Retire the key (admin)                                                              |
 
 </details>
 
@@ -268,8 +269,8 @@ On a laptop add `--port COM8` (Windows) or `--port /dev/cu.usbmodem…` (Mac). O
 uv run python login.py identity|login|replay|fake|wrongkey|all    # one scenario or all five
 uv run python login.py provision                                  # chip makes a key, network installs it, logs in
 uv run python login.py --network osmocom all                      # challenges from Osmocom's osmo-auc-gen
-curl http://<pi>:5000/api/v1/sim                                  # read-only JSON: identity + fingerprint
-curl http://<pi>:5000/api/v1/subscribers                          # issued SIMs, fingerprints only
+curl -H "Authorization: Bearer <password>" http://<pi>:5000/api/v1/sim          # identity + fingerprint
+curl -H "Authorization: Bearer <password>" http://<pi>:5000/api/v1/subscribers  # issued SIMs, fingerprints only
 ```
 
 </details>
