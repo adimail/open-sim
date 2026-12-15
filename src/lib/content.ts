@@ -317,6 +317,7 @@ export const CHAPTERS = [
   { id: 'reel', label: 'What it does' },
   { id: 'answer', label: 'Who it\'s for' },
   { id: 'proof', label: 'Proof' },
+  { id: 'straight', label: 'What\'s new' },
   { id: 'roadmap', label: 'Roadmap' },
   { id: 'end', label: 'Open SIM' },
 ] as const
@@ -350,4 +351,50 @@ export const IMAGE_CREDITS = [
   ['NYK Themis, Port of Los Angeles', 'Downtowngal', 'CC BY-SA 4.0'],
   ['ICU monitor', 'Quinn Dombrowski', 'CC BY-SA 2.0'],
   ['SIM card', 'Omegatron', 'CC BY-SA 3.0'],
+] as const
+
+/* ------------------------------------------------------------------ the silicon chapter */
+
+/** The silicon chapter's steps, each held for a stretch of the scroll (`at` is where it starts, 0..1). */
+export const SILICON_STEPS = [
+  {
+    at: 0, k: 'The board', t: 'Dabao: 21 × 41 mm',
+    d: 'An evaluation board for the Baochip-1x: the chip, what it needs to run, and nothing else. Two copper layers, 32 castellated pins, USB-C. Drag it round.',
+  },
+  {
+    at: 0.12, k: 'The parts', t: 'What keeps the chip alive',
+    d: 'USB-C brings 5 V and the data link to the Pi. Two switching regulators step that down to the chip\'s own supplies. A 48 MHz crystal is its heartbeat. PROG and RESET start and restart it.',
+  },
+  {
+    at: 0.32, k: 'The board', t: 'Six thin sheets',
+    d: 'Silkscreen, solder mask, copper, glass-fibre core, copper, mask. The top copper carries the chip\'s pins to the edge; the bottom is mostly ground, a quiet reference for USB.',
+  },
+  {
+    at: 0.5, k: 'The chip', t: 'No plastic body at all',
+    d: 'The Baochip-1x comes as a chip-scale package: the silicon die itself, about 4 mm a side, on 71 solder balls. The circuits face down onto the balls. Flip it over and there they are.',
+  },
+  {
+    at: 0.72, k: 'The silicon', t: 'A whole computer in 22 nm',
+    d: 'Made by TSMC at 22 nm. A RISC-V CPU with an MMU, four I/O cores, memory that remembers, and the hardware security a SIM needs. Everything that computes on data is open design: you can read it.',
+  },
+] as const
+
+/** How Open SIM uses each part of the chip: the silicon chapter's last word. */
+export const SILICON_USES = [
+  { b: 'CPU + MMU', u: 'Runs Xous. The MMU walls the vault off as its own process, so the shell never sees the key.' },
+  { b: 'TRNG', u: 'Makes the 128-bit key K inside the chip (sim provision). Nobody ever types it in.' },
+  { b: 'Key slots', u: 'Wrap K under the chip\'s own secret. Only the wrapped key is stored.' },
+  { b: 'AES', u: 'Milenage, the 3GPP login maths, runs on the CPU\'s AES instructions.' },
+  { b: 'ReRAM', u: 'Keeps the firmware and the wrapped key through power-off, without a battery.' },
+  { b: 'USB', u: 'Carries the phone\'s commands (APDUs) from the Raspberry Pi.' },
+  { b: 'I2C pins', u: 'PB11 and PB12 drive the OLED that shows the SIM\'s own verdict.' },
+  { b: 'BIO', u: 'Next: the real SIM contacts (ISO 7816), timed to the bit.' },
+] as const
+
+/** The forge: the four new things, one beat each, in scroll order. */
+export const FORGE_BEATS = [
+  { n: '01', t: 'Born in the chip', d: 'The hardware random generator makes the key. No factory, no Pi, no person ever holds it in the clear.', hud: 'TRNG → 128 BITS' },
+  { n: '02', t: 'Kept in an isolated vault', d: 'Its own Xous process behind the MMU. The shell that talks to the outside never sees the key.', hud: 'MMU · PROCESS WALL' },
+  { n: '03', t: 'Wrapped by the keystore', d: 'What survives power-off is only the key wrapped under the chip\'s own secret.', hud: 'KEYSTORE · WRAP → RERAM' },
+  { n: '04', t: 'On the CPU\'s AES instructions', d: 'sim aes-check names the AES the vault runs on and times it against software AES on the board.', hud: 'AES · 10 ROUNDS' },
 ] as const

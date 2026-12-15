@@ -93,3 +93,22 @@
   .mn-x::before, .mn-x::after { content: ''; position: absolute; left: 0; right: 0; top: 50%; height: 1.5px; background: currentColor; transform: rotate(45deg); }
   .mn-x::after { transform: rotate(-45deg); }
 }
+
+/* ---------- the silicon chapter: labels pinned to the 3D board, and the hover card ---------- */
+@layer components {
+  .si-label { position: absolute; left: 0; top: 0; display: flex; align-items: center; gap: 6px; opacity: 0; transition: opacity 0.35s; will-change: transform; pointer-events: none; }
+  .si-label.is-on { opacity: 1; }
+  .si-label i { width: 7px; height: 7px; margin: -3.5px 0 0 -3.5px; background: var(--bone); box-shadow: 0 0 0 3px rgba(14, 14, 14, 0.6); flex: none; }
+  .si-label span { font-family: var(--mono); font-size: 10px; letter-spacing: 0.05em; text-transform: uppercase; white-space: nowrap; color: var(--bone); background: rgba(14, 14, 14, 0.78); border: 1px solid rgba(242, 241, 238, 0.3); padding: 3px 6px; }
+  .si-label.is-acid i, .si-label.is-open i { background: var(--acid); }
+  .si-label.is-acid span { color: var(--ink); background: var(--acid); border-color: var(--acid); }
+  .si-label.is-open span { border-color: rgba(166, 255, 77, 0.6); }
+  .si-label.is-closed i { background: #8a8a86; }
+  .si-label.is-closed span { color: rgba(242, 241, 238, 0.7); }
+  .si-tip { position: absolute; left: 0; top: 0; z-index: 30; width: 260px; padding: 10px 12px; background: var(--bone); color: var(--ink); border: 1px solid var(--ink); box-shadow: 6px 6px 0 var(--acid); opacity: 0; transition: opacity 0.2s; pointer-events: none; }
+  .si-tip.is-on { opacity: 1; }
+  .si-tip b { display: block; font-family: var(--mono); font-size: 11px; letter-spacing: 0.05em; text-transform: uppercase; }
+  .si-tip span { display: block; margin-top: 4px; font-family: var(--mono); font-size: 11px; line-height: 1.5; color: var(--ink-2); }
+  .si-step { animation: rise 0.6s var(--ease) both; }
+  .si-uses li { animation: rise 0.5s var(--ease) both; }
+}
