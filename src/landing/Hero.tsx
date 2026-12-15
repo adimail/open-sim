@@ -207,23 +207,6 @@ export function Hero() {
           )
           .to(".hero-top", { x: -80, opacity: 0, duration: 0.14 }, 0.06)
           .to(".hero-corner", { x: 80, opacity: 0, duration: 0.14 }, 0.06)
-          .fromTo(
-            ".hero-label",
-            { opacity: 1 },
-            {
-              opacity: 0,
-              duration: 0.1,
-              stagger: 0.02,
-              immediateRender: false,
-            },
-            0.12,
-          )
-          .fromTo(
-            ".hero-cue",
-            { opacity: 1 },
-            { opacity: 0, duration: 0.05, immediateRender: false },
-            0.001,
-          )
           // the card is formed: its caption rises
           .from(
             ".hero-claim .mask-inner",

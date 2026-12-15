@@ -82,7 +82,11 @@ export function Layers() {
             {tiles}
           </div>
           <div className="ly-band absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 bg-bone border border-ink px-[3vw] py-[1.4vw] pointer-events-none overflow-hidden" style={{ transformOrigin: 'center' }}>
-            <div className="relative h-[1em] loud loud-l italic loud-narrow md:[font-stretch:125%] min-w-[5.4em] text-center leading-none">
+            <div className="relative h-[1em] loud loud-l italic loud-narrow md:[font-stretch:125%] text-center leading-none">
+              {/* the band is as wide as its longest word, plus room for the slant; the words sit over it */}
+              <span className="invisible block whitespace-nowrap px-[0.14em]" aria-hidden="true">
+                {WORDS.reduce((a, w) => (w.length > a.length ? w : a), '')}
+              </span>
               {WORDS.map((w, i) => (
                 <span key={w} className={`ly-w${i} absolute inset-0 grid place-items-center whitespace-nowrap ${i ? 'opacity-0' : ''}`}>
                   {w}

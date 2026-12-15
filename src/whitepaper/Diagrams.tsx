@@ -86,7 +86,7 @@ export function LayerStack() {
     <figure className="wp-figure">
       <div className="grid gap-2">
         {LAYERS.map((l, i) => (
-          <div key={l.n} className="grid grid-cols-[52px_1fr] md:grid-cols-[52px_220px_1fr] gap-4 items-center border border-ink bg-bone p-4"
+          <div key={l.n} className="wp-card grid grid-cols-[52px_1fr] md:grid-cols-[52px_220px_1fr] gap-4 items-center border border-ink bg-bone p-4"
             style={{ marginLeft: `${i * 2}%`, marginRight: `${(5 - i) * 2}%`, background: l.name === 'sim-vault process' ? '#a6ff4d' : undefined }}>
             <span className="mono text-[11px] text-mute">{l.n}</span>
             <span className="font-bold uppercase mono text-[14px]">{l.name}</span>

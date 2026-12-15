@@ -1,4 +1,4 @@
-import { useLayoutEffect, useRef, useState, type ReactNode } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import {
   CREDITS, GAPS, LIMITS, NEEDS, PROTOCOL, QUICKSTART, REPO, ROADMAP, SCENARIOS, STATIONS, VECTORS, WHY, WP_TOC,
 } from '../lib/content'
@@ -7,9 +7,14 @@ import { Oled } from '../components/Oled'
 import { Thermal } from '../components/Thermal'
 import { CheckFlow, LayerStack, Lifecycle, LoginSequence } from './Diagrams'
 import { usePageReady } from '../lib/ready'
+import { Scramble } from '../components/Type'
 
-/** The long read: a calm page with a sticky table of contents and a reading-progress bar. */
-/** The whitepaper page, loaded on its own: no three.js, no landing chapters. */
+/**
+ * The long read, loaded on its own (no three.js, no landing chapters): a sticky table of contents,
+ * a reading-progress bar, and motion kept calm for reading. The opening drifts with the scroll and
+ * leans toward the cursor; each section draws its rule, decodes its number and lifts its heading;
+ * its content rises in as it arrives; cards lift and table rows light up under the pointer.
+ */
 export default function Whitepaper() {
   usePageReady()
   const root = useRef<HTMLDivElement>(null)
@@ -28,19 +33,79 @@ export default function Whitepaper() {
       if (reducedMotion) return
       gsap.from('.wp-in', { yPercent: 110, duration: 1.2, ease: 'expo.out', stagger: 0.07, delay: 0.1 })
       gsap.from('.wp-fade', { opacity: 0, y: 14, duration: 1, ease: 'expo.out', stagger: 0.06, delay: 0.4 })
+
+      // the opening: the mark and the squares drift at their own depths, the title lifts away
+      gsap.timeline({ scrollTrigger: { trigger: '.wp-hero', start: 'top top', end: 'bottom top', scrub: true } })
+        .to('.wp-hero-mark', { yPercent: 28, rotation: -4, ease: 'none' }, 0)
+        .to('.wp-hero-sq-a', { yPercent: -120, ease: 'none' }, 0)
+        .to('.wp-hero-sq-b', { yPercent: -260, ease: 'none' }, 0)
+        .to('.wp-hero-copy', { y: -70, opacity: 0.15, ease: 'none' }, 0)
+
+      // Only what is still below the screen waits to be revealed: anything already in view (or
+      // passed, after a jump to a #section) simply stays put, so nothing can be left hidden.
+      const below = (el: Element) => el.getBoundingClientRect().top > innerHeight
+      gsap.utils.toArray<HTMLElement>('.wp-sec').forEach(sec => {
+        if (!below(sec)) return
+        const tl = gsap.timeline({ paused: true })
+          .from(sec.querySelector('.wp-rule'), { scaleX: 0, duration: 1.1, ease: 'expo.inOut' })
+          .from(sec.querySelector('.wp-h'), { yPercent: 110, duration: 0.9, ease: 'expo.out' }, 0.15)
+        ScrollTrigger.create({ trigger: sec, start: 'top 88%', once: true, onEnter: () => tl.play(), onLeave: () => tl.progress(1) })
+      })
+      const rise = gsap.utils.toArray<HTMLElement>(
+        '.wp-sec > p, .wp-list > li, .wp-figure, .wp-table-wrap, .wp-card, .wp-limit, .wp-sec > .flex + p',
+      ).filter(below)
+      gsap.set(rise, { opacity: 0, y: 26 })
+      ScrollTrigger.batch(rise, {
+        start: 'top 94%', once: true,
+        onEnter: els => gsap.to(els, { opacity: 1, y: 0, duration: 0.9, ease: 'expo.out', stagger: 0.07, overwrite: true }),
+        onLeave: els => gsap.set(els, { opacity: 1, y: 0 }),
+      })
+      // ink blocks wipe open from the left
+      const wipe = gsap.utils.toArray<HTMLElement>('.wp-callout, .wp-pre').filter(below)
+      gsap.set(wipe, { clipPath: 'inset(0 100% 0 0)' })
+      ScrollTrigger.batch(wipe, {
+        start: 'top 90%', once: true,
+        onEnter: els => gsap.to(els, { clipPath: 'inset(0 0% 0 0)', duration: 1.1, ease: 'expo.inOut', stagger: 0.1 }),
+        onLeave: els => gsap.set(els, { clipPath: 'inset(0 0% 0 0)' }),
+      })
+      // the code sample prints line by line
+      gsap.utils.toArray<HTMLElement>('.wp-pre').filter(below).forEach(pre => {
+        const lines = pre.querySelectorAll('.wp-pre-line')
+        gsap.set(lines, { opacity: 0 })
+        ScrollTrigger.create({ trigger: pre, start: 'top 85%', once: true,
+          onEnter: () => gsap.to(lines, { opacity: 1, duration: 0.05, stagger: 0.09, delay: 0.5 }),
+          onLeave: () => gsap.set(lines, { opacity: 1 }) })
+      })
     }, root)
-    return () => { sts.forEach(s => s.kill()); prog.kill(); ctx.revert() }
+
+    // the opening's squares lean toward a mouse (not a finger)
+    const lean = gsap.utils.toArray<HTMLElement>('.wp-hero-lean').map((el, k) => ({
+      x: gsap.quickTo(el, 'x', { duration: 1.2, ease: 'power3.out' }),
+      y: gsap.quickTo(el, 'y', { duration: 1.2, ease: 'power3.out' }),
+      d: k ? -38 : 24,
+    }))
+    const move = (e: PointerEvent) => {
+      if (e.pointerType === 'touch' || reducedMotion) return
+      const mx = e.clientX / innerWidth - 0.5, my = e.clientY / innerHeight - 0.5
+      lean.forEach(l => { l.x(mx * l.d); l.y(my * l.d) })
+    }
+    window.addEventListener('pointermove', move, { passive: true })
+    return () => { sts.forEach(s => s.kill()); prog.kill(); ctx.revert(); window.removeEventListener('pointermove', move) }
   }, [])
 
   return (
     <div ref={root}>
       <div ref={bar} className="fixed left-0 right-0 top-0 h-[2px] origin-left wp-bar z-[60]" style={{ transform: 'scaleX(0)' }} />
 
-      <header className="relative px-[var(--pad)] pt-[20vh] pb-[10vh] overflow-hidden border-b border-ink">
-        <Thermal className="absolute right-[8vw] top-[16vh] w-[9vw] min-w-[60px] aspect-square" hot={[0.1, 0.9]} heat={0.8} seed={71} />
-        <Thermal className="absolute right-[22vw] top-[42vh] w-[4vw] min-w-[34px] aspect-square max-md:hidden" hot={[0.9, 0.1]} heat={0.6} seed={72} />
-        <span className="stag-mark absolute right-[4vw] bottom-[-4vw] w-[34vw] text-ink/[0.07]" aria-hidden="true" />
-        <div className="relative wrap grid lg:grid-cols-[1.4fr_1fr] gap-12 items-end">
+      <header className="wp-hero relative px-[var(--pad)] pt-[20vh] pb-[10vh] overflow-hidden border-b border-ink">
+        <div className="wp-hero-sq-a absolute right-[8vw] top-[16vh] w-[9vw] min-w-[60px] aspect-square">
+          <Thermal className="wp-hero-lean w-full h-full" hot={[0.1, 0.9]} heat={0.8} seed={71} />
+        </div>
+        <div className="wp-hero-sq-b absolute right-[22vw] top-[42vh] w-[4vw] min-w-[34px] aspect-square max-md:hidden">
+          <Thermal className="wp-hero-lean w-full h-full" hot={[0.9, 0.1]} heat={0.6} seed={72} />
+        </div>
+        <span className="wp-hero-mark stag-mark absolute right-[4vw] bottom-[-4vw] w-[34vw] text-ink/[0.07]" aria-hidden="true" />
+        <div className="wp-hero-copy relative wrap grid lg:grid-cols-[1.4fr_1fr] gap-12 items-end">
           <div>
             <div className="wp-fade flex items-center gap-3 mb-8">
               <span className="chip gap-2"><span className="dot" />Whitepaper</span>
@@ -121,7 +186,7 @@ export default function Whitepaper() {
               <p>The demo plays five scenarios against the real chip. The reply is exactly what a phone's modem would receive; the screen is what the chip itself draws.</p>
               <div className="grid gap-3 my-8">
                 {SCENARIOS.map((s, i) => (
-                  <div key={s.name} className="grid md:grid-cols-[1fr_auto] gap-5 items-center border border-ink p-5">
+                  <div key={s.name} className="wp-card grid md:grid-cols-[1fr_auto] gap-5 items-center border border-ink bg-paper p-5">
                     <div>
                       <div className="flex items-center gap-3">
                         <span className="mono text-[11px] text-mute">{String(i + 1).padStart(2, '0')}</span>
@@ -152,7 +217,7 @@ export default function Whitepaper() {
               <p>A Raspberry Pi runs the tool an operator would actually use: a bench for issuing Open SIMs, in four stations. The bench stores no keys, only fingerprints.</p>
               <div className="grid sm:grid-cols-2 gap-3 my-8">
                 {STATIONS.map((s, i) => (
-                  <div key={s.k} className="bg-paper-2 border border-ink p-5 flex flex-col gap-4">
+                  <div key={s.k} className="wp-card bg-paper-2 border border-ink p-5 flex flex-col gap-4">
                     <div className="flex items-center justify-between"><span className="font-bold">{i + 1}. {s.k}</span></div>
                     <p className="text-[13px] text-mute">{s.d}</p>
                     <Oled lines={s.oled} tone="plain" className="oled-sm" />
@@ -166,9 +231,9 @@ export default function Whitepaper() {
               <p>Both implementations, the chip's Rust and the network's Python, reproduce <b>3GPP TS 35.208 Test Set 1</b> exactly. On the real chip, with its hardware AES, the challenge returns <code className="wp-code-inline">DB08 A54211D5E3BA50BF …</code>.</p>
               <Table mono head={['Value', 'Test Set 1']} rows={VECTORS.map(v => [v[0], v[1]])} />
               <ul className="wp-list">
-                <li><b>41 of 41</b> laptop tests of the chip's own source files, including the full key lifecycle.</li>
-                <li><b>39 of 39</b> Python tests, including "Python AUTN = Rust AUTN" and the whole provisioning bench.</li>
-                <li><b>10 rounds</b> of login, replay and fake on the chip, all correct, 30 screen updates.</li>
+                <li><b><Count n={41} /> of 41</b> laptop tests of the chip's own source files, including the full key lifecycle.</li>
+                <li><b><Count n={39} /> of 39</b> Python tests, including "Python AUTN = Rust AUTN" and the whole provisioning bench.</li>
+                <li><b><Count n={10} /> rounds</b> of login, replay and fake on the chip, all correct, 30 screen updates.</li>
               </ul>
             </Sec>
 
@@ -184,7 +249,7 @@ export default function Whitepaper() {
             <Sec id="limits" n={12} title="Honest limits">
               <div className="grid gap-2 my-6">
                 {LIMITS.map(([k, d]) => (
-                  <div key={k} className="grid md:grid-cols-[220px_1fr] gap-2 md:gap-6 border-t border-line pt-4 pb-2">
+                  <div key={k} className="wp-limit grid md:grid-cols-[220px_1fr] gap-2 md:gap-6 border-t border-line pt-4 pb-2">
                     <span className="font-bold text-[14px]">{k}</span>
                     <span className="text-[14px] text-mute">{d}</span>
                   </div>
@@ -195,7 +260,7 @@ export default function Whitepaper() {
             <Sec id="roadmap" n={13} title="Roadmap">
               <ol className="grid gap-3 my-6">
                 {ROADMAP.map((r, i) => (
-                  <li key={r.phase} className="grid grid-cols-[72px_1fr] gap-4 border border-ink p-5">
+                  <li key={r.phase} className="wp-card grid grid-cols-[72px_1fr] gap-4 border border-ink bg-paper p-5">
                     <span className={`stencil text-[30px] font-[800] leading-none ${['text-ink', 'text-magenta', 'text-violet', 'text-mute'][i]}`}>{r.phase}</span>
                     <div>
                       <div className="flex flex-wrap items-center gap-3"><span className="font-bold">{r.t}</span><span className="chip h-5 text-[10px]">{r.status}</span></div>
@@ -210,14 +275,17 @@ export default function Whitepaper() {
               <p>Everything runs from the repository. The full guide, with checks and troubleshooting, is in <a className="wp-link" href={`${REPO}/blob/master/SETUP.md`} target="_blank" rel="noreferrer">SETUP.md</a>.</p>
               <ol className="grid gap-2 my-6">
                 {QUICKSTART.map((q, i) => (
-                  <li key={q.t} className="grid md:grid-cols-[1fr_1.3fr] gap-2 md:gap-6 items-center bg-paper-2 border border-ink px-4 py-3">
+                  <li key={q.t} className="wp-card grid md:grid-cols-[1fr_1.3fr] gap-2 md:gap-6 items-center bg-paper-2 border border-ink px-4 py-3">
                     <span className="text-[14px]"><span className="mono text-[11px] text-mute mr-3">{i + 1}</span>{q.t}</span>
-                    <code className="mono text-[12px] text-ink/80">{q.c}</code>
+                    <span className="flex items-center justify-between gap-3 min-w-0">
+                      <code className="mono text-[12px] text-ink/80 break-all">{q.c}</code>
+                      <Copy text={q.c} />
+                    </span>
                   </li>
                 ))}
               </ol>
               <p>The chip speaks a one-line text protocol over USB:</p>
-              <pre className="wp-pre">{PROTOCOL.map(([a, b]) => `> ${a}\n${b}`).join('\n\n')}</pre>
+              <pre className="wp-pre">{PROTOCOL.flatMap(([a, b], k) => [...(k ? [''] : []), `> ${a}`, b]).map((l, k) => <span key={k} className="wp-pre-line block">{l || ' '}</span>)}</pre>
             </Sec>
 
             <Sec id="credits" n={15} title="Prior art and credits">
@@ -235,9 +303,10 @@ export default function Whitepaper() {
 function Sec({ id, n, title, children }: { id: string; n: number; title: string; children: ReactNode }) {
   return (
     <section id={id} className="wp-sec">
+      <span className="wp-rule" aria-hidden="true" />
       <div className="flex items-baseline gap-4 mb-6">
-        <span className={`mono text-[12px] ${'text-ink bg-acid px-1'}`}>{String(n).padStart(2, '0')}</span>
-        <h2 className="h-m">{title}</h2>
+        <Scramble className="mono text-[12px] text-ink bg-acid px-1" text={String(n).padStart(2, '0')} hover={false} />
+        <h2 className="h-m"><span className="mask-line"><span className="wp-h block">{title}</span></span></h2>
       </div>
       {children}
     </section>
@@ -257,4 +326,37 @@ function Table({ head, rows, mono, center }: { head: string[]; rows: ReactNode[]
 
 function Callout({ children }: { children: ReactNode }) {
   return <blockquote className="wp-callout">{children}</blockquote>
+}
+
+/** A number that counts up from zero the first time it comes into view. */
+function Count({ n }: { n: number }) {
+  const ref = useRef<HTMLSpanElement>(null)
+  useEffect(() => {
+    const el = ref.current
+    if (!el || reducedMotion) return
+    const v = { k: 0 }
+    el.textContent = '0'
+    const io = new IntersectionObserver(([e]) => {
+      if (!e.isIntersecting) return
+      io.disconnect()
+      gsap.to(v, { k: n, duration: 1.4, ease: 'power2.out', onUpdate: () => { el.textContent = String(Math.round(v.k)) } })
+    }, { threshold: 0.6 })
+    io.observe(el)
+    return () => io.disconnect()
+  }, [n])
+  return <span ref={ref} className="tabular-nums">{n}</span>
+}
+
+/** Copies a command, and says so. */
+function Copy({ text }: { text: string }) {
+  const [done, setDone] = useState(false)
+  useEffect(() => {
+    if (!done) return
+    const t = setTimeout(() => setDone(false), 1600)
+    return () => clearTimeout(t)
+  }, [done])
+  const copy = async () => {
+    try { await navigator.clipboard.writeText(text); setDone(true) } catch { /* no clipboard (an insecure page): nothing to say */ }
+  }
+  return <button onClick={copy} className={`wp-copy shrink-0 ${done ? 'is-done' : ''}`} aria-label={`Copy: ${text}`}>{done ? 'Copied' : 'Copy'}</button>
 }

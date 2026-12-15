@@ -26,6 +26,12 @@ export function startScroll() {
   }
 }
 
+/** Hold the page still (a menu is open over it), or let it go again. */
+export function lockScroll(on: boolean) {
+  if (lenis) { if (on) lenis.stop(); else lenis.start() }
+  document.documentElement.style.overflow = on ? 'hidden' : ''
+}
+
 /** Jump to the top at once: used when the route changes. */
 export function resetScroll() {
   if (lenis) lenis.scrollTo(0, { immediate: true, force: true })

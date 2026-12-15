@@ -48,8 +48,8 @@ export function Answer() {
   return (
     <section ref={root} id="answer" className="relative" style={{ height: reducedMotion ? 'auto' : `${ANSWERS.length * 110}svh` }}>
       <div className="sticky top-0 h-[100svh] overflow-hidden">
-        {/* the photo, behind, right of centre */}
-        <div className="absolute right-[10vw] bottom-[17svh] w-[min(22vw,340px)] aspect-[4/3] max-md:hidden">
+        {/* the photo: right of centre on wide screens; on phones at the top of the frame, the answer below it */}
+        <div className="absolute aspect-[4/3] left-1/2 -translate-x-1/2 top-[25svh] w-[min(60vw,300px)] md:left-auto md:translate-x-0 md:top-auto md:right-[10vw] md:bottom-[17svh] md:w-[min(22vw,340px)]">
           {ANSWERS.map((a, i) => (
             <Slices key={a.img} src={a.img} n={14} seed={i + 20} spread={360}
               className={`an-photo-${i} absolute inset-0 photo transition-opacity duration-300 ${i === step ? 'opacity-100' : 'opacity-0'}`} style={{ ['--g' as string]: 0 }} />
@@ -67,7 +67,7 @@ export function Answer() {
         <span className="an-edge absolute left-1/2 -translate-x-1/2 bottom-[13svh] rotate-180 grot text-[clamp(14px,1.2vw,19px)] whitespace-nowrap">a chip nobody can inspect?</span>
 
         {/* the answer */}
-        <div className="absolute inset-0 flex flex-col items-center justify-center text-center px-[var(--pad)] pointer-events-none">
+        <div className="absolute inset-0 flex flex-col items-center justify-end pb-[25svh] md:justify-center md:pb-0 text-center px-[var(--pad)] pointer-events-none">
           <span className="aside-xl leading-[0.9]">Answer:</span>
           <span className="grot font-[900] text-[clamp(38px,6.4vw,124px)] leading-[1] tracking-[-0.03em] flex items-center">
             <span ref={word}>{ANSWERS[0].word}</span>
