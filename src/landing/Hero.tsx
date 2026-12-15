@@ -113,9 +113,6 @@ export function Hero() {
           .to('.hero-corner', { x: 80, opacity: 0, duration: 0.14 }, 0.06)
           .fromTo('.hero-label', { opacity: 1 }, { opacity: 0, duration: 0.1, stagger: 0.02, immediateRender: false }, 0.12)
           .fromTo('.hero-cue', { opacity: 1 }, { opacity: 0, duration: 0.05, immediateRender: false }, 0.001)
-          // the tear: a band of noise and a status line while the stag breaks up
-          .fromTo('.hero-status', { opacity: 0 }, { opacity: 1, duration: 0.04 }, 0.22)
-          .to('.hero-status', { opacity: 0, duration: 0.04 }, 0.6)
           // the card is formed: its caption rises
           .from('.hero-claim .mask-inner', { yPercent: 110, duration: 0.12, stagger: 0.025, ease: 'power3.out' }, 0.8)
           .from('.hero-claim-aside', { opacity: 0, y: 20, duration: 0.1 }, 0.9)
@@ -168,12 +165,6 @@ export function Hero() {
         {/* the giant word along the bottom edge, cropped by the screen */}
         <div className="hero-word absolute left-[calc(var(--pad)-0.06em)] bottom-[-0.14em] z-0 loud loud-xxl text-ink leading-[0.8] select-none pointer-events-none overflow-hidden" aria-hidden="true">
           <Chars text="OPEN" />
-        </div>
-
-        {/* during the tear */}
-        <div className="hero-status absolute left-1/2 -translate-x-1/2 top-[14svh] label text-center opacity-0 pointer-events-none">
-          <span className="bg-ink text-bone px-2 py-1">SIGNAL LOST</span>
-          <span className="block mt-2 text-mute">REASSEMBLING · 78 000 POINTS</span>
         </div>
 
         {/* when the card forms */}
