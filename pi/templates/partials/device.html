@@ -1,11 +1,15 @@
-<!-- left: the SIM's screen and its key facts -->
-<section class="col">
-  <div class="sec"><span class="cap">SIM screen</span></div>
-  <div class="oled" id="oled"><div class="px blank" id="oled-px">no readback yet</div></div>
+<!-- left: the SIM itself, drawn as the Dabao board with its live OLED, then its key facts -->
+<section class="col dev">
+  <figure class="board" aria-label="The Dabao board: Baochip-1x and its OLED, showing what the SIM drew">
+    <div class="pins" aria-hidden="true"></div>
+    <div class="usb" aria-hidden="true"></div>
+    <div class="oled" id="oled"><div class="px blank" id="oled-px">no readback yet</div></div>
+    <div class="chip" aria-hidden="true"><b>BAOCHIP-1x</b><span>RISC-V · AES · TRNG</span></div>
+    <div class="silk" aria-hidden="true">dabao</div>
+  </figure>
   <div class="oled-cap"><span id="oled-src">read back from the SIM</span><span id="oled-age"></span></div>
 
-  <div class="gap"></div>
-  <div class="sec"><span class="cap">The SIM</span></div>
+  <h2 class="cap">The SIM</h2>
   <dl class="facts" id="facts"></dl>
   <details class="more" id="more"><summary>More details</summary><dl class="facts" id="facts-more"></dl></details>
   <div class="age" id="facts-age"></div>
