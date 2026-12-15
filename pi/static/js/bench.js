@@ -63,14 +63,37 @@ function clock(t) {
   const d = new Date(t);
   return d.toTimeString().slice(0, 8) + "." + String(d.getMilliseconds()).padStart(3, "0");
 }
-function wrap10(text) {               // same greedy wrap as the chip's oled.rs: 10 chars a line
-  const lines = []; let line = "";
-  for (let w of text.split(/\s+/).filter(Boolean)) {
-    while (w.length > 10) { if (line) { lines.push(line); line = ""; } lines.push(w.slice(0, 10)); w = w.slice(10); }
-    if (!line) line = w; else if (line.length + 1 + w.length <= 10) line += " " + w; else { lines.push(line); line = w; }
-  }
-  if (line) lines.push(line);
-  return lines;
+// The SIM's screen as a card, the same layout the chip draws (src/cmds/sim_cmd/display.rs):
+// a stage name, an icon, one big word and a plain-language line. Built only from the SIM's text.
+function oledCard(text) {
+  const w = text.split(/\s+/).filter(Boolean), j = w.join(" ");
+  const m = (tone, tag, head, sub) => ({ tone, tag, head, sub });
+  const num = s => +(s.split(":")[1]) || 0;
+  if (w.length === 4 && j.startsWith("SIM READY KEY ")) return m("ok", "Detected", "Ready", `key ${w[3]}`);
+  if (w.length === 6 && w[0] === "NEW" && w[1] === "KEY" && j.endsWith(" MADE IN CHIP")) return m("key", "Issue", "New key", `${w[2]} made in this chip`);
+  if (w.length === 3 && w[0] === "IMSI" && w[1] === "SET") return m("info", "Register", "Number", `ends in ${w[2]}`);
+  if (w[0] === "LOGIN" && w[1] === "OK") return m("ok", "Verify", "Login OK", "the network proved itself");
+  if (j === "FAKE NETWORK BLOCKED") return m("blocked", "Verify", "Blocked", "fake network refused");
+  if (j === "REPLAY BLOCKED") return m("blocked", "Verify", "Blocked", "replayed login refused");
+  if (j === "TEST KEY ACTIVE") return m("info", "Reset", "Test key", "public demo key is back");
+  if (j === "AES CHECK FAILED") return m("fail", "Self test", "AES fail", "hardware AES check failed");
+  if (w.length === 5 && j.startsWith("AES ON CHIP ") && w[4] === "FASTER") return m("ok", "Self test", "AES OK", `in hardware, ${w[3]} faster`);
+  if (w.length === 3 && w[0] === "TESTED" && /^OK:/.test(w[1]) && /^BLOCKED:/.test(w[2])) return { ...m("ok", "Results", "", ""), counts: [num(w[1]), num(w[2])] };
+  return m("info", "SIM", (w[0] || "").slice(0, 8), w.slice(1).join(" "));
+}
+const OLED_ICON = {
+  ok: '<circle cx="12" cy="12" r="9"/><path d="M7.5 12.5l3 3 6-6.5"/>',
+  blocked: '<path d="M4 4h16v8l-8 9-8-9z"/><path d="M8 10h8" stroke-width="2.6"/>',
+  key: '<circle cx="7.5" cy="12" r="4"/><path d="M11.5 12h9M17 12v3.5M20 12v4"/>',
+  info: '<circle cx="12" cy="12" r="9"/><path d="M12 11v6M12 7.5v.5"/>',
+  fail: '<circle cx="12" cy="12" r="9"/><path d="M8.5 8.5l7 7M15.5 8.5l-7 7"/>',
+};
+function oledHTML(text) {
+  const c = oledCard(text);
+  const top = `<div class="oc-top"><span>${esc(c.tag)}</span><span>Open SIM</span></div>`;
+  if (c.counts) return top + `<div class="oc-counts"><div><b>${c.counts[0]}</b><span>accepted</span></div><div><b>${c.counts[1]}</b><span>refused</span></div></div>`;
+  return top + `<div class="oc-main"><svg class="oc-ico" viewBox="0 0 24 24" aria-hidden="true">${OLED_ICON[c.tone]}</svg>`
+    + `<div><b class="oc-head">${esc(c.head)}</b><span class="oc-sub">${esc(c.sub)}</span></div></div>`;
 }
 const fmtMs = ms => ms == null ? "" : ms < 10 ? ms.toFixed(1) : ms.toFixed(0);
 const wireLine = n => (S.wire || []).find(x => x.n === n);
@@ -106,9 +129,7 @@ function renderDevice() {
     px.className = "px blank"; px.textContent = "the SIM hasn't drawn anything yet";
     $("oled-src").textContent = "SIM's own screen, read back"; $("oled-age").textContent = sc ? ago(sc.t) : "";
   } else {
-    const lines = wrap10(sc.text);
-    px.className = "px" + (lines.length > 4 ? " small" : "");
-    px.textContent = lines.slice(0, lines.length > 4 ? 8 : 4).join("\n");
+    px.className = "px oc"; px.innerHTML = oledHTML(sc.text);
     $("oled-src").innerHTML = sc.state === "DRAWN" ? `read back from the SIM`
       : `<span class="fail">no screen answered on I2C</span>`;
     $("oled-age").textContent = ago(sc.t);

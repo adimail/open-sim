@@ -27,3 +27,6 @@ pub mod usim;
 
 #[path = "../../src/cmds/sim_cmd/vault.rs"]
 pub mod vault;
+
+#[path = "../../src/cmds/sim_cmd/display.rs"]
+pub mod display;

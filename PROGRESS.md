@@ -47,7 +47,7 @@ Tests: host **45/45**, Python **65/65**.
 Rollback firmware (laptop): `D:\Dabao\firmware-backup\apps-KNOWN-GOOD-demo-5of5.uf2` (pre-vault, test key, RAM only).
 
 ## Left (in order)
-1. **Flash the new `apps.uf2`**, run `cd pi && python3 aes_check.py`, note the speed-up. Re-check `login.py all` 5/5.
+1. **Flash the new `apps.uf2`**, run `cd pi && python3 aes_check.py`, note the speed-up. Re-check `login.py all` 5/5. Also check the new OLED: stag at power-up, a card per step of an issue, the idle carousel after 10 s (not yet seen on the board; `sim screen` must still say DRAWN).
 2. **Video, 3–4 min** (script: `docs/video.md`). Film the OLED in every shot.
 3. **Submission:** public repo, video link in the README, clean-clone check (`host-tests`: `cargo test`; `bash tools/build-apps.sh`).
 4. Only if time is left: SIM profiles (enterprise, iot, operator); ISO 7816 SIM contacts via BIO.

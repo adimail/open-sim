@@ -236,6 +236,20 @@ table.reg { width: 100%; border-collapse: collapse; }
 .oled::after { content: ""; position: absolute; inset: 4px; border-radius: 5px; pointer-events: none;
                background: linear-gradient(160deg, rgba(255, 255, 255, .05), transparent 45%); }
 .oled-cap { margin-top: 10px; }
+/* the SIM's card, laid out like the chip draws it: stage name, icon, one big word, one plain line */
+.oled .px.oc { display: flex; flex-direction: column; justify-content: flex-start; gap: 0; white-space: normal;
+                 text-transform: none; font-size: 11px; line-height: 1.35; letter-spacing: .02em; }
+.oc-top { display: flex; justify-content: space-between; text-transform: uppercase; font-size: 10px; letter-spacing: .08em;
+          padding-bottom: 5px; border-bottom: 1px solid rgba(214, 236, 255, .55); opacity: .9; }
+.oc-main { flex: 1; display: flex; align-items: center; gap: 10px; min-height: 0; }
+.oc-ico { width: 26px; height: 26px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.oc-main > div { display: grid; gap: 2px; min-width: 0; }
+.oc-head { font-size: 17px; font-weight: 500; text-transform: uppercase; letter-spacing: .05em; line-height: 1.1; white-space: nowrap; }
+.oc-sub { font-size: 11px; opacity: .85; overflow-wrap: anywhere; }
+.oc-counts { flex: 1; display: grid; grid-template-columns: 1fr 1fr; align-items: center; text-align: center; }
+.oc-counts > div + div { border-left: 1px solid rgba(214, 236, 255, .55); }
+.oc-counts b { display: block; font-size: 26px; font-weight: 500; line-height: 1.1; }
+.oc-counts span { font-size: 10.5px; opacity: .85; }
 
 /* facts: a little more air, labels quieter than values */
 dl.facts dt, dl.facts dd { padding: 9px 0; }
