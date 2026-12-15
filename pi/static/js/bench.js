@@ -153,6 +153,7 @@ function renderPanel() {
       <div class="row"><button class="btn" id="a-verify" ${on && sg >= 3 ? "" : "disabled"}>Run acceptance test</button></div>
       ${S.verifyMs != null ? `<p class="timing">All four checks, chip and station together: <b>${(S.verifyMs / 1000).toFixed(2)} s</b></p>` : ""}`;
   }
+  if (connected()) h += chipFig(sel);
   // Polling re-renders every 2 s: rebuild the panel only when it changed, and keep
   // whatever is being typed in the label box (text, focus, cursor) across a rebuild.
   if (h === S.panelHtml) return;
@@ -165,6 +166,42 @@ function renderPanel() {
   const bind = (id, fn) => { const b = $(id); if (b) b.onclick = fn; };
   bind("reconnect", doReconnect); bind("a-detect", doDetect); bind("a-issue", doIssue); bind("a-register", doRegister); bind("a-verify", doVerify);
   const lab = $("label"); if (lab) lab.onkeydown = e => { if (e.key === "Enter") doRegister(); };
+}
+
+// ---------------------------------------------------------------- schematic: what this step uses inside the chip
+const HW = ["TRNG", "AES", "Keystore", "RRAM", "OLED"];
+const FIG = [
+  { out: "sim detect", back: "IMSI · KCV", vault: "reads who it is", hw: { RRAM: "IMSI,|counter", OLED: "SIM READY" } },
+  { out: "sim provision", back: "KCV + sealed key", vault: "makes and wraps a new key",
+    hw: { TRNG: "128 random|bits", AES: "seal for|operator", Keystore: "wrap with|chip key", RRAM: "stores|wrapped key" } },
+  { out: "sim imsi …", back: "OK", vault: "stores the subscriber number", hw: { RRAM: "new IMSI" } },
+  { out: "RAND · AUTN", back: "RES or refusal", vault: "Milenage, then 3 checks",
+    hw: { AES: "Milenage|f1–f5", RRAM: "replay|counter", OLED: "shows|verdict" } },
+];
+function chipFig(i) {
+  const f = FIG[i], W = 76, G = 7, X = 340;
+  let s = `<svg class="fig" viewBox="0 0 760 236" role="img" aria-label="Inside the chip: parts this step uses">
+  <defs><marker id="ah" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L8 4L0 8z" class="fh"/></marker></defs>
+  <rect class="fb on" x="1" y="40" width="109" height="66" rx="3"/>
+  <text class="ft" x="16" y="66">Station</text><text class="fs" x="16" y="86">operator</text>
+  <line class="fl" x1="112" y1="62" x2="258" y2="62" marker-end="url(#ah)"/><text class="fm" x="181" y="52" text-anchor="middle">${f.out}</text>
+  <line class="fl" x1="258" y1="86" x2="114" y2="86" marker-end="url(#ah)"/><text class="fm" x="181" y="104" text-anchor="middle">${f.back}</text>
+  <rect class="fchip" x="250" y="10" width="508" height="224" rx="6"/>
+  <text class="ft" x="266" y="30">Baochip-1x</text><text class="fs" x="742" y="30" text-anchor="end">RISC-V · Xous microkernel</text>
+  <rect class="fb on" x="262" y="44" width="60" height="58" rx="3"/><text class="ft sm" x="292" y="70" text-anchor="middle">USB</text><text class="fs" x="292" y="88" text-anchor="middle">serial</text>
+  <line class="fl" x1="322" y1="73" x2="340" y2="73"/>
+  <rect class="fb on" x="340" y="44" width="408" height="58" rx="3"/>
+  <text class="ft sm" x="354" y="68">sim-vault</text><text class="fs" x="354" y="88">isolated process</text>
+  <text class="fn" x="734" y="78" text-anchor="end">${f.vault}</text>`;
+  HW.forEach((n, k) => {
+    const x = X + k * (W + G), on = n in f.hw, cx = x + W / 2;
+    s += `${on ? `<line class="fl" x1="${cx}" y1="102" x2="${cx}" y2="134"/>` : ""}
+    <rect class="fb ${on ? "on" : "off"}" x="${x}" y="134" width="${W}" height="44" rx="3"/>
+    <text class="ft sm ${on ? "" : "dim"}" x="${cx}" y="161" text-anchor="middle">${n}</text>
+    ${on ? `<text class="fn" x="${cx}" y="198" text-anchor="middle">${f.hw[n].split("|").map((t, j) => `<tspan x="${cx}" dy="${j ? 14 : 0}">${t}</tspan>`).join("")}</text>` : ""}`;
+  });
+  return `<div class="figwrap"><div class="sec"><span class="cap">Inside the chip</span></div><div class="figscroll">${s}</svg></div>
+    <p class="figcap">Outlined: the parts of the chip this step uses. Grey: idle.</p></div>`;
 }
 
 // ---------------------------------------------------------------- sequence diagram (the step player)
