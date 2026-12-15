@@ -64,8 +64,8 @@ export function BlackBox() {
   return (
     <section ref={root} id="black-box" className="relative" style={{ height: reducedMotion ? 'auto' : '420svh' }}>
       <div className="sticky top-0 h-[100svh] overflow-hidden">
-        {/* a word too big for the screen, cut by its top edge */}
-        <div className="bb-word absolute left-0 top-[-0.42em] loud loud-xxl whitespace-nowrap text-ink/90 pointer-events-none select-none" aria-hidden="true">
+        {/* a word wider than the screen, sliding across under the header, whole from top to bottom */}
+        <div className="bb-word absolute left-0 top-[calc(64px+3svh)] loud loud-xl leading-[0.9] whitespace-nowrap text-ink/90 pointer-events-none select-none" aria-hidden="true">
           BLACK BOX · BLACK BOX
         </div>
 
