@@ -4,12 +4,13 @@ const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "
 const CHECKS = ["login", "fake", "replay", "wrongkey"];
 const STATIONS = [
   { key: "detect", n: "01", t: "Detect", s: "automatic" },
-  { key: "issue", n: "02", t: "Issue key", s: "born in the chip" },
-  { key: "register", n: "03", t: "Register", s: "subscriber number" },
-  { key: "verify", n: "04", t: "Verify", s: "acceptance test" },
+  { key: "issue", n: "02", t: "Issue key", s: "in the chip" },
+  { key: "register", n: "03", t: "Register", s: "IMSI + label" },
+  { key: "verify", n: "04", t: "Verify", s: "4 checks" },
 ];
 const S = { st: null, station: null, wire: [], screen: null, wt: null, wi: 0, busy: false, sel: null, view: "bench",
-            lastScreenT: 0, hl: null, error: null, animKey: null };
+            lastScreenT: 0, hl: null, error: null, animKey: null,
+            trace: localStorage.getItem("opensim.wirelog") === "on" };  // the wire log column: off by default
 
 // ---------------------------------------------------------------- server
 async function post(path, body) {
@@ -78,26 +79,28 @@ function renderDevice() {
     const lines = wrap10(sc.text);
     px.className = "px" + (lines.length > 4 ? " small" : "");
     px.textContent = lines.slice(0, lines.length > 4 ? 8 : 4).join("\n");
-    $("oled-src").innerHTML = sc.state === "DRAWN" ? `read back from the SIM <span class="src">chip</span>`
-      : `<span class="fail">SIM chose this, but no screen answered on I2C</span>`;
+    $("oled-src").innerHTML = sc.state === "DRAWN" ? `read back from the SIM`
+      : `<span class="fail">no screen answered on I2C</span>`;
     $("oled-age").textContent = ago(sc.t);
     if (sc.t !== S.lastScreenT) { S.lastScreenT = sc.t; const o = $("oled"); o.classList.remove("flash"); void o.offsetWidth; o.classList.add("flash"); }
   }
   $("oled").onmouseenter = () => sc && highlight(sc.ref); $("oled").onmouseleave = () => highlight(null);
 
-  const row = (k, v, src) => `<dt>${k}</dt><dd>${esc(v)}${src ? `<span class="src">${src}</span>` : ""}</dd>`;
+  // The essentials up front; everything else one click away under "More details".
+  const row = (k, v) => `<dt>${k}</dt><dd>${esc(v)}</dd>`;
   $("facts").innerHTML = !sim ? `<dt>—</dt><dd>Press Detect to read the SIM</dd>` :
-    row("Label", sim.label || "not registered", "station") +
-    row("IMSI", imsiFmt(sim.imsi), "chip") +
-    row("ICCID", "8901000000000000001F", "chip") +
-    row("Key fingerprint", sim.fp, "chip") +
-    row("Key origin", sim.key === "chip" ? "made in the chip" : "public test key", "chip") +
-    row("Replay counter", sim.sqn ?? "—", "chip") +
-    row("Key held in", sim.vault ? `vault process ${sim.vault} · shell is ${sim.shell || "?"}` : "—", "chip") +
-    row("Survives power-off", sim.saved ? "yes · key wrapped by the chip" : sim.key === "chip" ? "no · not saved" : "—", "chip") +
-    row("Station holds key", sim.key_held ? "yes · memory only" : "no", "station") +
-    row("Acceptance test", sim.result || "not run", "station");
-  $("facts-age").textContent = st.sim_t ? "chip values read " + ago(st.sim_t) : "";
+    (sim.label ? row("Label", sim.label) : "") +
+    row("IMSI", sim.imsi) +
+    row("Key", `${sim.fp} · ${sim.key === "chip" ? "made in chip" : "test key"}`) +
+    row("Saved", sim.saved ? "yes · wrapped" : "no") +
+    row("Test", sim.result || "not run");
+  $("more").hidden = !sim;
+  $("facts-more").innerHTML = !sim ? "" :
+    row("ICCID", "8901000000000000001F") +
+    row("Replay counter", sim.sqn ?? "—") +
+    row("Key process", sim.vault ? `vault ${sim.vault} · shell ${sim.shell || "?"}` : "—") +
+    row("Station has key", sim.key_held ? "yes · memory only" : "no");
+  $("facts-age").textContent = st.sim_t ? "read from the chip " + ago(st.sim_t) : "";
 }
 
 // ---------------------------------------------------------------- procedure
@@ -218,7 +221,7 @@ function renderTrace() {
   const el = $("trace"), atBottom = el.parentElement.scrollHeight - el.parentElement.scrollTop - el.parentElement.clientHeight < 40;
   el.innerHTML = w.map(x => {
     const bad = x.dir === "<" && /^R 98|^ERR/.test(x.text);
-    return `<div class="tr ${x.dir === "<" ? "rx" : "tx"} ${bad ? "bad" : ""} ${S.hl === x.n ? "hl" : ""}" data-n="${x.n}">
+    return `<div class="tr ${x.dir === "<" ? "rx" : "tx"} ${bad ? "bad" : ""} ${S.hl === x.n ? "hl" : ""}" data-n="${x.n}" title="${esc(x.decode)}">
       <span class="tm">${clock(x.t)}</span><span class="dir">${x.dir === ">" ? "TX" : "RX"}</span>
       <span class="raw" title="${esc(x.text)}">${esc(x.text)}</span><span class="rtt" title="${x.rtt != null ? `response ${fmtMs(x.resp)} ms after the last character · round trip ${fmtMs(x.rtt)} ms incl. sending pace` : ""}">${x.resp != null ? `<b>${fmtMs(x.resp)}</b> ms` : ""}</span>
       <span class="dec">${esc(x.decode)}</span></div>`;
@@ -290,6 +293,8 @@ function closeOverlay() { $("overlay").hidden = true; $("overlay").innerHTML = "
 function render() {
   renderHeader(); renderDevice(); renderRail(); renderPanel(); renderExchange(); renderTrace(); renderCertBox(); renderSubs();
   $("benchview").hidden = S.view !== "bench"; $("subsview").hidden = S.view !== "subs";
+  $("tracecol").hidden = !S.trace; $("benchview").classList.toggle("with-trace", S.trace);
+  $("trace-toggle").classList.toggle("on", S.trace); $("trace-toggle").setAttribute("aria-pressed", S.trace);
   document.querySelectorAll("nav button").forEach(b => b.classList.toggle("on", b.dataset.view === S.view));
 }
 
@@ -342,6 +347,9 @@ async function doVerify() {
 
 // ---------------------------------------------------------------- wiring
 document.querySelectorAll("nav button").forEach(b => b.onclick = () => { S.view = b.dataset.view; render(); });
+$("trace-toggle").onclick = () => {
+  S.trace = !S.trace; localStorage.setItem("opensim.wirelog", S.trace ? "on" : "off"); render();
+};
 // Live updates pushed by the station only when something changes (no polling).
 // While an action runs, its own replies update the page instead.
 const events = new EventSource("/api/events");
@@ -352,4 +360,4 @@ events.onmessage = e => {
   absorb({ wire: st.wire, screen: st.screen, station: st.station, error: st.error });
   render();
 };
-setInterval(() => { $("oled-age").textContent = S.screen && S.screen.state !== "NONE" ? ago(S.screen.t) : ""; $("facts-age").textContent = S.st && S.st.sim_t ? "chip values read " + ago(S.st.sim_t) : ""; }, 1000);
+setInterval(() => { $("oled-age").textContent = S.screen && S.screen.state !== "NONE" ? ago(S.screen.t) : ""; $("facts-age").textContent = S.st && S.st.sim_t ? "read from the chip " + ago(S.st.sim_t) : ""; }, 1000);

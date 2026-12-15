@@ -1,6 +1,5 @@
-<!-- right: protocol trace -->
-<section class="col">
-  <div class="sec"><span class="cap">Protocol trace</span><span class="cap" id="trace-n"></span></div>
-  <div class="trace" id="trace"><div class="trace-empty">Every line sent to the chip and every reply appears here, with the measured round trip.</div></div>
-  <div class="foot">USB CDC serial. Round trip is measured from the first character sent to the reply line, and includes the 2 ms per character pacing the Xous console needs.</div>
+<!-- right: protocol trace (shown with the "Wire log" toggle in the header) -->
+<section class="col" id="tracecol" hidden>
+  <div class="sec"><span class="cap" title="USB CDC serial. Timing is from the first character sent to the reply line, incl. the 2 ms per character pacing the Xous console needs.">Wire log</span><span class="cap" id="trace-n"></span></div>
+  <div class="trace" id="trace"><div class="trace-empty">Every line sent to the chip and every reply appears here. Hover a line for what it means.</div></div>
 </section>
