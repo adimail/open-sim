@@ -4,6 +4,7 @@ import {
 } from '../lib/content'
 import { gsap, reducedMotion, ScrollTrigger, scrollTo } from '../lib/scroll'
 import { Oled } from '../components/Oled'
+import { Thermal } from '../components/Thermal'
 import { CheckFlow, LayerStack, Lifecycle, LoginSequence } from './Diagrams'
 
 /** The long read: a calm page with a sticky table of contents and a reading-progress bar. */
@@ -32,21 +33,22 @@ export function Whitepaper() {
     <div ref={root}>
       <div ref={bar} className="fixed left-0 right-0 top-0 h-[2px] origin-left wp-bar z-[60]" style={{ transform: 'scaleX(0)' }} />
 
-      <header className="relative px-[var(--pad)] pt-[22vh] pb-[10vh] overflow-hidden">
-        <div className="absolute inset-0 iris opacity-70" aria-hidden="true" />
-        <div className="absolute inset-x-0 bottom-0 h-40 bg-gradient-to-b from-transparent to-white" aria-hidden="true" />
+      <header className="relative px-[var(--pad)] pt-[20vh] pb-[10vh] overflow-hidden border-b border-ink">
+        <Thermal className="absolute right-[8vw] top-[16vh] w-[9vw] min-w-[60px] aspect-square" hot={[0.1, 0.9]} heat={0.8} seed={71} />
+        <Thermal className="absolute right-[22vw] top-[42vh] w-[4vw] min-w-[34px] aspect-square max-md:hidden" hot={[0.9, 0.1]} heat={0.6} seed={72} />
+        <span className="stag-mark absolute right-[4vw] bottom-[-4vw] w-[34vw] text-ink/[0.07]" aria-hidden="true" />
         <div className="relative wrap grid lg:grid-cols-[1.4fr_1fr] gap-12 items-end">
           <div>
             <div className="wp-fade flex items-center gap-3 mb-8">
-              <span className="chip gap-2 bg-white/70"><span className="dot" />Whitepaper</span>
+              <span className="chip gap-2"><span className="dot" />Whitepaper</span>
               <span className="mono text-[11px] text-mute">v1 · December 2026 · 15 sections</span>
             </div>
             <h1 className="h-xl">
               <span className="split-line"><span className="split-inner wp-in">How Open SIM</span></span>
-              <span className="split-line"><span className="split-inner wp-in text-tri">works.</span></span>
+              <span className="split-line"><span className="split-inner wp-in"><span className="serif normal-case font-normal tracking-normal">works.</span></span></span>
             </h1>
           </div>
-          <p className="wp-fade lede text-ink/70">
+          <p className="wp-fade lede">
             The full story behind the landing page: what a SIM does, why its chip matters, how Open SIM refuses attacks, where its key comes from, and what is still missing.
           </p>
         </div>
@@ -98,7 +100,7 @@ export function Whitepaper() {
 
             <Sec id="baochip" n={4} title="Why the Baochip-1x">
               <p>A SIM's whole job is to guard one secret. On a commercial SIM you trust the vendor's word about the chip doing that. The Baochip-1x lets you check instead.</p>
-              <Table head={['What a trustworthy SIM needs', 'Commercial SIM chip', 'Baochip-1x']} rows={WHY.map(r => [r[0], <span className="text-mute">{r[1]}</span>, <b className="font-medium">{r[2]}</b>])} />
+              <Table head={['What a trustworthy SIM needs', 'Commercial SIM chip', 'Baochip-1x']} rows={WHY.map(r => [r[0], <span className="text-mute">{r[1]}</span>, <b className="font-bold">{r[2]}</b>])} />
               <Callout>The point isn't that this chip is unhackable. It's that every layer a SIM depends on can be inspected.</Callout>
             </Sec>
 
@@ -116,11 +118,11 @@ export function Whitepaper() {
               <p>The demo plays five scenarios against the real chip. The reply is exactly what a phone's modem would receive; the screen is what the chip itself draws.</p>
               <div className="grid gap-3 my-8">
                 {SCENARIOS.map((s, i) => (
-                  <div key={s.name} className="grid md:grid-cols-[1fr_auto] gap-5 items-center rounded-[20px] border border-line p-5">
+                  <div key={s.name} className="grid md:grid-cols-[1fr_auto] gap-5 items-center border border-ink p-5">
                     <div>
                       <div className="flex items-center gap-3">
                         <span className="mono text-[11px] text-mute">{String(i + 1).padStart(2, '0')}</span>
-                        <span className="font-medium">{s.name}</span>
+                        <span className="font-bold">{s.name}</span>
                         <span className={`chip h-5 text-[10px] ${s.tone === 'bad' ? 'border-bad/40 text-bad' : s.tone === 'ok' ? 'border-ok/40 text-ok' : ''}`}>{s.tone === 'bad' ? 'Refused' : s.tone === 'ok' ? 'Accepted' : 'Read'}</span>
                       </div>
                       <p className="text-[13px] text-mute mt-2">{s.attack}. {s.meaning}</p>
@@ -147,8 +149,8 @@ export function Whitepaper() {
               <p>A Raspberry Pi runs the tool an operator would actually use: a bench for issuing Open SIMs, in four stations. The bench stores no keys, only fingerprints.</p>
               <div className="grid sm:grid-cols-2 gap-3 my-8">
                 {STATIONS.map((s, i) => (
-                  <div key={s.k} className="rounded-[20px] bg-paper p-5 flex flex-col gap-4">
-                    <div className="flex items-center justify-between"><span className="font-medium">{i + 1}. {s.k}</span></div>
+                  <div key={s.k} className="bg-paper-2 border border-ink p-5 flex flex-col gap-4">
+                    <div className="flex items-center justify-between"><span className="font-bold">{i + 1}. {s.k}</span></div>
                     <p className="text-[13px] text-mute">{s.d}</p>
                     <Oled lines={s.oled} tone="plain" className="oled-sm" />
                   </div>
@@ -169,9 +171,9 @@ export function Whitepaper() {
 
             <Sec id="fit" n={11} title="Where it fits">
               <p>SIMs are already everywhere in robotics, logistics, IoT and healthcare, and every one is a sealed box from a vendor. These are the gaps Open SIM closes today:</p>
-              <Table head={['Gap today', 'Why it matters', 'Open SIM', 'Status']} rows={GAPS.map(g => [<b className="font-medium">{g[0]}</b>, <span className="text-mute">{g[1]}</span>, g[2], <span className="chip h-5 text-[10px] whitespace-nowrap">{g[3]}</span>])} />
+              <Table head={['Gap today', 'Why it matters', 'Open SIM', 'Status']} rows={GAPS.map(g => [<b className="font-bold">{g[0]}</b>, <span className="text-mute">{g[1]}</span>, g[2], <span className="chip h-5 text-[10px] whitespace-nowrap">{g[3]}</span>])} />
               <p>And what each field still needs before it can deploy:</p>
-              <Table head={['Needed', 'Robotics', 'Logistics', 'IoT', 'Health', 'Effort']} center rows={NEEDS.map(n => [n[0], ...n.slice(1, 5).map(d => <span className={d === '●●' ? 'text-orange' : d === '●' ? 'text-olive' : 'text-mute'}>{d}</span>), <span className="text-mute whitespace-nowrap">{n[5]}</span>])} />
+              <Table head={['Needed', 'Robotics', 'Logistics', 'IoT', 'Health', 'Effort']} center rows={NEEDS.map(n => [n[0], ...n.slice(1, 5).map(d => <span className={d === '●●' ? 'text-magenta' : d === '●' ? 'text-ink' : 'text-mute'}>{d}</span>), <span className="text-mute whitespace-nowrap">{n[5]}</span>])} />
               <p className="text-[13px] text-mute">●● key need · ● useful · – not needed.</p>
               <Callout>We start with robotics and industrial IoT on private 5G. These customers already run their own network and issue their own SIMs, so they need the fewest new pieces.</Callout>
             </Sec>
@@ -180,7 +182,7 @@ export function Whitepaper() {
               <div className="grid gap-2 my-6">
                 {LIMITS.map(([k, d]) => (
                   <div key={k} className="grid md:grid-cols-[220px_1fr] gap-2 md:gap-6 border-t border-line pt-4 pb-2">
-                    <span className="font-medium text-[14px]">{k}</span>
+                    <span className="font-bold text-[14px]">{k}</span>
                     <span className="text-[14px] text-mute">{d}</span>
                   </div>
                 ))}
@@ -190,10 +192,10 @@ export function Whitepaper() {
             <Sec id="roadmap" n={13} title="Roadmap">
               <ol className="grid gap-3 my-6">
                 {ROADMAP.map((r, i) => (
-                  <li key={r.phase} className="grid grid-cols-[72px_1fr] gap-4 rounded-[20px] border border-line p-5">
-                    <span className={`text-[22px] font-medium tracking-[-0.04em] ${['text-violet', 'text-orange', 'text-olive', 'text-ink'][i]}`}>{r.phase}</span>
+                  <li key={r.phase} className="grid grid-cols-[72px_1fr] gap-4 border border-ink p-5">
+                    <span className={`stencil text-[30px] font-[800] leading-none ${['text-ink', 'text-magenta', 'text-violet', 'text-mute'][i]}`}>{r.phase}</span>
                     <div>
-                      <div className="flex flex-wrap items-center gap-3"><span className="font-medium">{r.t}</span><span className="chip h-5 text-[10px]">{r.status}</span></div>
+                      <div className="flex flex-wrap items-center gap-3"><span className="font-bold">{r.t}</span><span className="chip h-5 text-[10px]">{r.status}</span></div>
                       <p className="text-[13px] text-mute mt-1.5">{r.d}</p>
                     </div>
                   </li>
@@ -205,7 +207,7 @@ export function Whitepaper() {
               <p>Everything runs from the repository. The full guide, with checks and troubleshooting, is in <a className="wp-link" href={`${REPO}/blob/master/SETUP.md`} target="_blank" rel="noreferrer">SETUP.md</a>.</p>
               <ol className="grid gap-2 my-6">
                 {QUICKSTART.map((q, i) => (
-                  <li key={q.t} className="grid md:grid-cols-[1fr_1.3fr] gap-2 md:gap-6 items-center rounded-[14px] bg-paper px-4 py-3">
+                  <li key={q.t} className="grid md:grid-cols-[1fr_1.3fr] gap-2 md:gap-6 items-center bg-paper-2 border border-ink px-4 py-3">
                     <span className="text-[14px]"><span className="mono text-[11px] text-mute mr-3">{i + 1}</span>{q.t}</span>
                     <code className="mono text-[12px] text-ink/80">{q.c}</code>
                   </li>
@@ -231,7 +233,7 @@ function Sec({ id, n, title, children }: { id: string; n: number; title: string;
   return (
     <section id={id} className="wp-sec">
       <div className="flex items-baseline gap-4 mb-6">
-        <span className={`mono text-[12px] ${['text-violet', 'text-orange', 'text-olive'][n % 3]}`}>{String(n).padStart(2, '0')}</span>
+        <span className={`mono text-[12px] ${'text-ink bg-acid px-1'}`}>{String(n).padStart(2, '0')}</span>
         <h2 className="h-m">{title}</h2>
       </div>
       {children}

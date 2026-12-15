@@ -1,110 +1,97 @@
-import { useEffect, useLayoutEffect, useRef, useState } from 'react'
-import { AnimatePresence, motion } from 'motion/react'
-import { PROOF_CHECKS, VERDICTS } from '../lib/content'
+import { useLayoutEffect, useRef } from 'react'
+import { BUBBLES, PROOF_CHECKS } from '../lib/content'
 import { gsap, reducedMotion, SCRUB } from '../lib/scroll'
-import { Oled } from '../components/Oled'
-import { Reveal } from '../components/Reveal'
+import { Thermal } from '../components/Thermal'
+import { Scramble } from '../components/Type'
+
+/** Where each bubble settles (percent of the cluster box) and how big it is. */
+const SPOTS = [
+  { x: 8, y: 30, s: 30 }, { x: 40, y: 6, s: 22 }, { x: 64, y: 30, s: 28 }, { x: 36, y: 50, s: 24 },
+  { x: 72, y: 66, s: 20 }, { x: 10, y: 70, s: 18 }, { x: 46, y: 80, s: 16 },
+]
+
+function skin(s: string) {
+  if (s === 'ink') return 'bg-ink text-bone'
+  if (s === 'line') return 'border-2 border-ink text-ink'
+  if (s === 'half') return 'text-ink bg-paper'
+  if (s === 'photo') return 'text-bone'
+  return 'text-ink'
+}
 
 /**
- * A big glossy panel that widens as it scrolls in: the chip's own screen cycling its real
- * verdicts, the five scenarios ticking off, and the official test match.
+ * Chapter 8, after the reference's "TAXES" and its cluster of numbered balls: one heavy word, then
+ * the numbers roll in from the right, each a different texture, and keep floating.
  */
 export function Proof() {
-  const panel = useRef<HTMLDivElement>(null)
-  const [i, setI] = useState(0)
-
-  useEffect(() => {
-    if (reducedMotion) return
-    const t = window.setInterval(() => setI(v => (v + 1) % VERDICTS.length), 2200)
-    return () => clearInterval(t)
-  }, [])
+  const root = useRef<HTMLElement>(null)
 
   useLayoutEffect(() => {
-    if (reducedMotion || !panel.current) return
+    if (reducedMotion) return
     const ctx = gsap.context(() => {
-      gsap.fromTo(panel.current, { clipPath: 'inset(8% 10% 8% 10% round 40px)' }, {
-        clipPath: 'inset(0% 0% 0% 0% round 28px)', ease: 'none',
-        scrollTrigger: { trigger: panel.current, start: 'top 95%', end: 'top 25%', scrub: SCRUB },
-      })
-      gsap.from('.proof-check', { x: -20, opacity: 0, stagger: 0.12, duration: 0.9, ease: 'expo.out', scrollTrigger: { trigger: panel.current, start: 'top 60%' } })
-    }, panel)
+      const tl = gsap.timeline({ defaults: { ease: 'none' }, scrollTrigger: { trigger: root.current, start: 'top top', end: 'bottom bottom', scrub: SCRUB } })
+      tl.fromTo('.pf-word', { xPercent: 0, letterSpacing: '0.4em' }, { letterSpacing: '-0.02em', duration: 0.18, ease: 'power3.out' }, 0)
+        .to('.pf-word-wrap', { x: () => (innerWidth < 768 ? 0 : -innerWidth * 0.23), duration: 0.3, ease: 'power2.inOut' }, 0.2)
+        .from('.pf-bubble', {
+          x: () => innerWidth * (0.5 + Math.random() * 0.4), y: () => (Math.random() - 0.5) * innerHeight * 0.8,
+          rotation: () => 180 + Math.random() * 360, scale: 0.2, duration: 0.3, stagger: 0.04, ease: 'back.out(1.4)',
+        }, 0.22)
+        .from('.pf-check', { opacity: 0, x: -20, duration: 0.06, stagger: 0.03 }, 0.62)
+        .from('.pf-tick', { scale: 0, duration: 0.04, stagger: 0.03, ease: 'back.out(3)' }, 0.64)
+        .from('.pf-vector', { opacity: 0, duration: 0.06 }, 0.8)
+        .to({}, { duration: 0.02 }, 0.98)
+    }, root)
     return () => ctx.revert()
   }, [])
 
-  const v = VERDICTS[i]
   return (
-    <section id="proof" className="section pt-0">
-      <div className="wrap">
-        <div className="grid lg:grid-cols-2 gap-8 items-end mb-[6vh]">
-          <Reveal lines={['It works,', <span key="t" className="text-tri">today.</span>]} className="h-xl" />
-          <p className="lede lg:justify-self-end">
-            A working prototype on the Baochip-1x. It matches the official 3GPP test results exactly, on the chip's own hardware.
-          </p>
+    <section ref={root} id="proof" className="relative" style={{ height: reducedMotion ? 'auto' : '320svh' }}>
+      <div className="sticky top-0 min-h-[100svh] md:h-[100svh] overflow-hidden">
+        <div className="absolute left-[var(--pad)] top-[12svh] flex flex-col gap-3 z-10">
+          <Scramble as="span" className="label text-mute" text="008 — PROOF" />
+          <p className="aside-m">It works, today.</p>
         </div>
 
-        <div ref={panel} className="relative rounded-[28px] iris overflow-hidden min-h-[640px] p-5 md:p-10 grid lg:grid-cols-[1fr_1.1fr_0.9fr] gap-6 items-stretch">
-          {/* live verdict */}
-          <div className="glass rounded-[22px] p-6 flex flex-col">
-            <div className="flex items-center justify-between">
-              <span className="text-[12px] text-mute">The chip's own screen</span>
-              <span className="flex items-center gap-2 text-[11px] text-mute"><span className="live-dot" />Live</span>
-            </div>
-            <div className="mt-6 flex-1 grid place-items-center">
-              <AnimatePresence mode="wait">
-                <motion.div key={i} initial={{ opacity: 0, scale: 0.96 }} animate={{ opacity: 1, scale: 1 }} exit={{ opacity: 0, scale: 1.02 }} transition={{ duration: 0.35 }}>
-                  <Oled lines={v.lines} tone={v.tone} />
-                </motion.div>
-              </AnimatePresence>
-            </div>
-            <div className="mt-6 flex items-center justify-between">
-              <span className="h-s">{v.label}</span>
-              <span className="flex gap-1">{VERDICTS.map((_, k) => <span key={k} className={`h-1 rounded-full transition-all duration-500 ${k === i ? 'w-6 bg-orange' : 'w-2 bg-ink/15'}`} />)}</span>
-            </div>
-          </div>
+        <div className="pf-word-wrap absolute inset-0 flex items-start md:items-center justify-center pt-[24svh] md:pt-0 pointer-events-none">
+          <span className="pf-word loud loud-xl whitespace-nowrap">VERIFIED</span>
+        </div>
 
-          {/* a chip, floating */}
-          <div className="relative hidden lg:grid place-items-center">
-            <ChipArt />
-          </div>
+        {/* the cluster */}
+        <div className="absolute right-[2vw] top-[12svh] w-[min(52vw,760px)] aspect-square max-md:hidden">
+          {BUBBLES.map((b, i) => {
+            const p = SPOTS[i]
+            return (
+              <div key={b.k} className="pf-bubble absolute" style={{ left: `${p.x}%`, top: `${p.y}%`, width: `${p.s}%` }}>
+                <div className={`pf-float relative aspect-square rounded-full overflow-hidden grid place-items-center ${skin(b.skin)}`} style={{ animationDelay: `${-i * 1.3}s` }}>
+                  {b.skin === 'half' && <span className="absolute inset-0" style={{ background: 'radial-gradient(circle, rgba(14,14,14,0.85) 30%, transparent 33%) 0 0 / 9px 9px' }} />}
+                  {b.skin === 'photo' && <span className="absolute inset-0 bg-cover bg-center" style={{ backgroundImage: 'url(/img/die.jpg)', filter: 'contrast(1.4) brightness(0.55)' }} />}
+                  {b.skin === 'thermal' && <Thermal className="absolute inset-0" hot={[0.8, 0.2]} heat={0.8} seed={61 + i} />}
+                  <span className="relative flex flex-col items-center">
+                    <span className={`grot font-[700] leading-none tracking-[-0.04em] text-[clamp(28px,4.4vw,80px)] ${b.skin === 'half' ? 'bg-paper px-2' : ''}`}>{b.v}</span>
+                  </span>
+                </div>
+                <span className="coord block text-center mt-2">{b.k}</span>
+              </div>
+            )
+          })}
+        </div>
 
-          {/* checks */}
-          <div className="flex flex-col gap-4">
-            <div className="glass rounded-[22px] p-6">
-              <div className="text-[12px] text-mute">Scenarios on the real chip</div>
-              <div className="text-[88px] leading-[0.9] tracking-[-0.06em] font-medium mt-2">5<span className="text-olive">/5</span></div>
-              <ul className="mt-5 grid gap-2.5">
-                {PROOF_CHECKS.map(c => (
-                  <li key={c.t} className="proof-check flex items-center gap-3 text-[13px]">
-                    <span className="grid place-items-center w-5 h-5 rounded-full bg-ok/15 text-ok text-[11px]">✓</span>{c.t}
-                  </li>
-                ))}
-              </ul>
-            </div>
-            <div className="glass rounded-[22px] p-6 grid grid-cols-2 gap-4">
-              <div><div className="text-[40px] tracking-[-0.05em] font-medium leading-none">41</div><div className="text-[12px] text-mute mt-1">chip tests</div></div>
-              <div><div className="text-[40px] tracking-[-0.05em] font-medium leading-none">39</div><div className="text-[12px] text-mute mt-1">network tests</div></div>
-              <div className="col-span-2 text-[12px] text-mute border-t border-ink/10 pt-3">Plus 10 rounds of login, replay and fake on the chip: all correct.</div>
-            </div>
+        <div className="absolute left-[var(--pad)] bottom-[8svh] max-w-[46ch] z-10">
+          <ul className="grid gap-2 mb-6">
+            {PROOF_CHECKS.map(c => (
+              <li key={c.t} className="pf-check flex items-center gap-3 mono text-[12.5px]">
+                <span className="pf-tick grid place-items-center w-4 h-4 bg-ink text-acid text-[10px]">✓</span>{c.t}
+              </li>
+            ))}
+          </ul>
+          <p className="pf-vector label leading-[1.7] bg-ink text-bone inline-block px-2 py-1">3GPP TS 35.208 · TEST SET 1 · RES a54211d5e3ba50bf · MATCHED</p>
+          {/* on phones the numbers sit here instead of floating */}
+          <div className="md:hidden grid grid-cols-3 gap-4 mt-8">
+            {BUBBLES.slice(0, 6).map(b => (
+              <div key={b.k}><div className="grot font-[700] text-[34px] leading-none">{b.v}</div><div className="coord mt-1 whitespace-normal">{b.k}</div></div>
+            ))}
           </div>
         </div>
       </div>
     </section>
-  )
-}
-
-/** A glossy chip rendered in CSS: the die, its pins and a slow light sweep. */
-function ChipArt() {
-  return (
-    <div className="chip-art" aria-hidden="true">
-      <div className="chip-pins chip-pins-x" />
-      <div className="chip-pins chip-pins-y" />
-      <div className="chip-body">
-        <div className="chip-die">
-          <div className="chip-grid" />
-          <span className="chip-label mono">BAOCHIP-1X</span>
-        </div>
-        <div className="chip-sweep" />
-      </div>
-    </div>
   )
 }

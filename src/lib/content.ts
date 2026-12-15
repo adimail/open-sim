@@ -273,3 +273,50 @@ export const CREDITS = [
   ['Baochip-1x', 'Open-design microcontroller from CrossBar', 'https://www.baochip.com/'],
   ['3GPP', 'TS 35.206–35.208 (Milenage), TS 31.102 (USIM), TS 33.102 (3G security)', ''],
 ] as const
+
+/* ------------------------------------------------------------------ landing v2 */
+
+/** The chapter names the header counter reads out, in page order. */
+export const CHAPTERS = [
+  { id: 'top', label: 'The stag' },
+  { id: 'black-box', label: 'The black box' },
+  { id: 'breach', label: 'One breach' },
+  { id: 'layers', label: 'Open all the way down' },
+  { id: 'look-inside', label: 'Look inside' },
+  { id: 'reel', label: 'What it does' },
+  { id: 'answer', label: 'Who it\'s for' },
+  { id: 'proof', label: 'Proof' },
+  { id: 'roadmap', label: 'Roadmap' },
+  { id: 'end', label: 'Open SIM' },
+] as const
+
+/** What the industries section swaps through: one loud word, one quiet line. */
+export const ANSWERS = [
+  { word: 'Robotics', img: '/img/robot.jpg', line: 'Robots, drones and guided vehicles on a private 5G network the factory runs, and SIMs it issues itself.' },
+  { word: 'Logistics', img: '/img/ship.jpg', line: 'Trackers on containers and trucks, with keys born on the device and position reports only the real container could sign.' },
+  { word: 'Infrastructure', img: '/img/die.jpg', line: 'Meters, sensors and chargers that run fifteen years in the field, and can still be questioned about what they did.' },
+  { word: 'Healthcare', img: '/img/monitor.jpg', line: 'Monitors and ward devices whose identity the hospital can verify, from a chip anyone can check.' },
+] as const
+
+/** The numbers that float in on the proof section. */
+export const BUBBLES = [
+  { v: '5/5', k: 'scenarios on the chip', skin: 'ink' },
+  { v: '41', k: 'chip tests', skin: 'half' },
+  { v: '39', k: 'network tests', skin: 'thermal' },
+  { v: '10', k: 'rounds of attack', skin: 'line' },
+  { v: '0', k: 'keys on the bench', skin: 'photo' },
+  { v: '128', k: 'bit key, born inside', skin: 'ink' },
+  { v: '1', k: 'test set, matched exactly', skin: 'half' },
+] as const
+
+/** Photos used on the site, with their licences. */
+export const IMAGE_CREDITS = [
+  ['Earth from Apollo 17', 'NASA', 'Public domain'],
+  ['Pentium II die', 'Martijn Boer', 'Public domain'],
+  ['Cell phone tower, Los Angeles', 'Downtowngal', 'CC BY-SA 3.0'],
+  ['Waves at Flat Point, Saba', 'CareAhLine', 'CC0'],
+  ['KUKA robotic arm', 'Oleg Yunakov', 'CC BY-SA 4.0'],
+  ['NYK Themis, Port of Los Angeles', 'Downtowngal', 'CC BY-SA 4.0'],
+  ['ICU monitor', 'Quinn Dombrowski', 'CC BY-SA 2.0'],
+  ['SIM card', 'Omegatron', 'CC BY-SA 3.0'],
+] as const

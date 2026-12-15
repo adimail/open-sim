@@ -1,123 +1,186 @@
 @import 'tailwindcss';
 
-/* Tailwind utilities (bg-paper, text-violet, text-mute, border-line …) map to the same tokens. */
+/*
+ * OPEN SIM / design system
+ * Grey paper, ink, grain. One accent: the thermal gradient, acid green burning through orange
+ * and magenta into violet, after the stag poster's squares. Four voices of type:
+ *   mono    Space Mono                     labels, coordinates, the machine talking
+ *   grot    Archivo (width 62–125)         loud words, set wide and heavy
+ *   serif   Instrument Serif               the quiet human aside
+ *   stencil Big Shoulders Stencil Display  stamped, industrial
+ */
 @theme {
-  --color-ink: #101018;
-  --color-paper: #f5f4fa;
-  --color-violet: #6c5cf2;
-  --color-lav: #b9aefc;
-  --color-lav-2: #ece9fe;
-  --color-orange: #ef6f2a;
-  --color-peach: #ffe3cf;
-  --color-olive: #6b7a23;
-  --color-sage: #e6e9c8;
-  --color-mute: rgba(16, 16, 24, 0.56);
-  --color-soft: rgba(16, 16, 24, 0.3);
-  --color-line: rgba(16, 16, 24, 0.09);
-  --color-ok: #6b7a23;
-  --color-bad: #e8496a;
-  --font-sans: 'Inter Variable', system-ui, sans-serif;
-  --font-mono: 'IBM Plex Mono', ui-monospace, monospace;
+  --color-paper: #dddcd9;
+  --color-paper-2: #e9e8e5;
+  --color-bone: #f2f1ee;
+  --color-ink: #0e0e0e;
+  --color-ink-2: #262626;
+  --color-mute: rgba(14, 14, 14, 0.58);
+  --color-soft: rgba(14, 14, 14, 0.32);
+  --color-line: rgba(14, 14, 14, 0.14);
+  --color-acid: #a6ff4d;
+  --color-lime: #dcff3a;
+  --color-ember: #ff7a2a;
+  --color-magenta: #d22fb0;
+  --color-violet: #4e2bd0;
+  --color-amber: #d8901e;
+  --color-signal: #e3262b;
+  --color-ok: #3f9a1f;
+  --color-bad: #e3262b;
+  --font-mono: 'Space Mono', ui-monospace, monospace;
+  --font-grot: 'Archivo Variable', system-ui, sans-serif;
+  --font-serif: 'Instrument Serif', Georgia, serif;
+  --font-stencil: 'Big Shoulders Stencil Display Variable', 'Archivo Variable', sans-serif;
 }
 
 :root {
-  --bg: #ffffff;
-  --ink: #101018;
-  --paper: #f5f4fa;
-  --violet: #6c5cf2;
-  --lav: #b9aefc;
-  --lav-2: #ece9fe;
-  --orange: #ef6f2a;
-  --peach: #ffe3cf;
-  --olive: #6b7a23;
-  --sage: #e6e9c8;
-  /* the three accents together: violet → orange → olive */
-  --tri: linear-gradient(95deg, #6c5cf2 0%, #ef6f2a 55%, #6b7a23 100%);
-  --mute: rgba(16, 16, 24, 0.56);
-  --soft: rgba(16, 16, 24, 0.3);
-  --line: rgba(16, 16, 24, 0.09);
-  --ok: #6b7a23;
-  --bad: #e8496a;
-  --sans: 'Inter Variable', system-ui, sans-serif;
-  --mono: 'IBM Plex Mono', ui-monospace, monospace;
-  --pad: clamp(20px, 4vw, 56px);
+  --paper: #dddcd9;
+  --paper-2: #e9e8e5;
+  --bone: #f2f1ee;
+  --ink: #0e0e0e;
+  --ink-2: #262626;
+  --mute: rgba(14, 14, 14, 0.58);
+  --soft: rgba(14, 14, 14, 0.32);
+  --line: rgba(14, 14, 14, 0.14);
+  --acid: #a6ff4d;
+  --lime: #dcff3a;
+  --ember: #ff7a2a;
+  --magenta: #d22fb0;
+  --violet: #4e2bd0;
+  --amber: #d8901e;
+  --signal: #e3262b;
+  --thermal: linear-gradient(135deg, #a6ff4d 0%, #dcff3a 32%, #ff7a2a 56%, #d22fb0 78%, #4e2bd0 100%);
+  --mono: 'Space Mono', ui-monospace, monospace;
+  --grot: 'Archivo Variable', system-ui, sans-serif;
+  --serif: 'Instrument Serif', Georgia, serif;
+  --stencil: 'Big Shoulders Stencil Display Variable', 'Archivo Variable', sans-serif;
+  --pad: clamp(18px, 3.2vw, 48px);
+  --ease: cubic-bezier(0.22, 1, 0.36, 1);
+  --noise: none; /* set at start-up by lib/noise.ts */
+}
+
+@layer base {
+  html { background: var(--paper); color: var(--ink); scrollbar-width: none; overscroll-behavior-y: none; }
+  html.lenis, html.lenis body { height: auto; }
+  .lenis.lenis-smooth { scroll-behavior: auto !important; }
+  .lenis.lenis-stopped { overflow: hidden; }
+  ::-webkit-scrollbar { display: none; }
+  body {
+    font-family: var(--grot);
+    font-size: 15px;
+    line-height: 1.5;
+    -webkit-font-smoothing: antialiased;
+    overflow-x: hidden;
+  }
+  ::selection { background: var(--acid); color: var(--ink); }
+  a { color: inherit; text-decoration: none; }
+  button { font: inherit; color: inherit; background: none; border: 0; cursor: pointer; }
+  img { display: block; max-width: 100%; }
 }
 
 @layer components {
-html { background: var(--bg); color: var(--ink); }
-html.lenis, html.lenis body { height: auto; }
-.lenis.lenis-smooth { scroll-behavior: auto !important; }
-.lenis.lenis-stopped { overflow: hidden; }
-body {
-  font-family: var(--sans);
-  font-size: 16px;
-  line-height: 1.5;
-  -webkit-font-smoothing: antialiased;
-  overflow-x: hidden;
-  font-feature-settings: 'ss01', 'cv11';
-}
-::selection { background: var(--violet); color: #fff; }
-a { color: inherit; text-decoration: none; }
-button { font: inherit; color: inherit; background: none; border: 0; cursor: pointer; }
+  /* ---------- the four voices ---------- */
+  .mono { font-family: var(--mono); }
+  .serif { font-family: var(--serif); font-weight: 400; }
+  .grot { font-family: var(--grot); }
+  .stencil { font-family: var(--stencil); }
 
-/* ---------- type ---------- */
-.mono { font-family: var(--mono); }
-.eyebrow { font-size: 11px; font-weight: 600; letter-spacing: 0.08em; text-transform: uppercase; color: var(--ink); }
-.eyebrow-mute { font-size: 11px; font-weight: 500; letter-spacing: 0.08em; text-transform: uppercase; color: var(--mute); }
-.h-xxl { font-size: clamp(64px, 13vw, 220px); line-height: 0.86; letter-spacing: -0.065em; font-weight: 500; }
-.h-xl { font-size: clamp(44px, 6.6vw, 112px); line-height: 0.95; letter-spacing: -0.05em; font-weight: 500; }
-.h-l { font-size: clamp(34px, 4.4vw, 68px); line-height: 1; letter-spacing: -0.045em; font-weight: 500; }
-.h-m { font-size: clamp(26px, 2.6vw, 40px); line-height: 1.08; letter-spacing: -0.035em; font-weight: 500; }
-.h-s { font-size: clamp(19px, 1.5vw, 23px); line-height: 1.2; letter-spacing: -0.025em; font-weight: 500; }
-.lede { font-size: clamp(15px, 1.1vw, 17px); color: var(--mute); max-width: 46ch; }
-.text-violet { color: var(--violet); }
-.text-orange { color: var(--orange); }
-.text-olive { color: var(--olive); }
-/* accent words: the three colours run through the letters */
-.text-tri { background: var(--tri); -webkit-background-clip: text; background-clip: text; color: transparent; padding-right: 0.04em; }
-.text-soft { color: var(--soft); }
+  /* mono label: small, uppercase, typewriter */
+  .label { font-family: var(--mono); font-size: 11px; line-height: 1.45; letter-spacing: 0.04em; text-transform: uppercase; }
+  .label-s { font-family: var(--mono); font-size: 9.5px; line-height: 1.4; letter-spacing: 0.06em; text-transform: uppercase; }
+  .coord { font-family: var(--mono); font-size: 10px; letter-spacing: 0.04em; white-space: nowrap; }
+  .coord::before { content: '['; } .coord::after { content: ']'; }
 
-/* ---------- layout ---------- */
-.section { position: relative; padding: clamp(96px, 15vh, 180px) var(--pad); }
-.wrap { max-width: 1440px; margin: 0 auto; }
+  /* loud: Archivo, wide and heavy */
+  .loud { font-family: var(--grot); font-weight: 900; font-stretch: 125%; letter-spacing: -0.02em; line-height: 0.86; text-transform: uppercase; }
+  .loud-xxl { font-size: clamp(64px, 15vw, 280px); }
+  .loud-xl { font-size: clamp(48px, 9vw, 168px); }
+  .loud-l { font-size: clamp(36px, 5.6vw, 104px); }
+  .loud-m { font-size: clamp(26px, 3.2vw, 56px); }
+  .loud-narrow { font-stretch: 62%; letter-spacing: -0.01em; }
 
-/* ---------- buttons and chips ---------- */
-.btn {
-  display: inline-flex; align-items: center; gap: 10px; height: 44px; padding: 0 20px; border-radius: 999px;
-  font-size: 13px; font-weight: 500; white-space: nowrap; transition: background 0.3s, color 0.3s, border-color 0.3s;
-}
-.btn-dark { background: var(--ink); color: #fff; }
-.btn-dark:hover { background: var(--orange); }
-.btn-line { border: 1px solid rgba(16, 16, 24, 0.22); }
-.btn-line:hover { border-color: var(--ink); }
-.btn-violet { background: var(--violet); color: #fff; }
-.btn-violet:hover { background: var(--ink); }
-.chip {
-  display: inline-flex; align-items: center; height: 24px; padding: 0 10px; border-radius: 999px;
-  border: 1px solid rgba(16, 16, 24, 0.16); font-size: 11px; font-weight: 500; color: var(--ink);
-}
-.dot { width: 6px; height: 6px; border-radius: 99px; background: var(--violet); display: inline-block; }
-.dot-orange { background: var(--orange); }
-.dot-olive { background: var(--olive); }
+  /* the human aside: serif, often paired with a loud word */
+  .aside-xl { font-family: var(--serif); font-size: clamp(44px, 6.4vw, 120px); line-height: 0.92; letter-spacing: -0.02em; }
+  .aside-l { font-family: var(--serif); font-size: clamp(32px, 3.8vw, 68px); line-height: 1; letter-spacing: -0.015em; }
+  .aside-m { font-family: var(--serif); font-size: clamp(22px, 2vw, 34px); line-height: 1.1; }
 
-/* split text reveal */
-.split-line { display: block; overflow: hidden; padding-bottom: 0.08em; margin-bottom: -0.08em; }
-.split-inner { display: inline-block; will-change: transform; }
+  .body-m { font-family: var(--mono); font-size: clamp(12.5px, 0.95vw, 14px); line-height: 1.7; color: var(--ink-2); max-width: 52ch; }
+  .text-thermal { background: var(--thermal); -webkit-background-clip: text; background-clip: text; color: transparent; }
 
-/* soft glass, used on cards over gradients (no backdrop blur: it costs a full repaint per frame) */
-.glass {
-  background: rgba(255, 255, 255, 0.8);
-  border: 1px solid rgba(255, 255, 255, 0.85); box-shadow: 0 20px 50px -30px rgba(60, 40, 120, 0.35);
-}
-/* the three-colour wash: lavender, peach and sage light */
-.iris {
-  background:
-    radial-gradient(55% 65% at 18% 22%, rgba(185, 174, 252, 0.8), transparent 70%),
-    radial-gradient(50% 60% at 88% 25%, rgba(255, 186, 140, 0.7), transparent 70%),
-    radial-gradient(60% 60% at 55% 105%, rgba(196, 206, 130, 0.65), transparent 70%),
-    linear-gradient(135deg, #f1effb, #fbf4ee 55%, #f3f4e6);
-}
+  /* ---------- layout ---------- */
+  .wrap { max-width: 1600px; margin: 0 auto; }
+  .px-pad { padding-left: var(--pad); padding-right: var(--pad); }
+  .hair { height: 1px; background: var(--line); }
 
-html { scrollbar-width: none; overscroll-behavior-y: none; }
-::-webkit-scrollbar { display: none; }
+  /* ---------- buttons: bracketed mono ---------- */
+  .btn {
+    position: relative; display: inline-flex; align-items: center; gap: 12px; height: 46px; padding: 0 20px;
+    font-family: var(--mono); font-size: 11.5px; letter-spacing: 0.06em; text-transform: uppercase; white-space: nowrap;
+    border: 1px solid var(--ink); transition: color 0.35s var(--ease), background 0.35s var(--ease);
+    overflow: hidden; isolation: isolate;
+  }
+  .btn::before {
+    content: ''; position: absolute; inset: 0; z-index: -1; background: var(--thermal);
+    transform: scaleY(0); transform-origin: bottom; transition: transform 0.5s var(--ease);
+  }
+  .btn:hover::before { transform: scaleY(1); }
+  .btn-ink { background: var(--ink); color: var(--bone); }
+  .btn-ink:hover { color: var(--ink); }
+  .btn-ghost-dark { border-color: rgba(242, 241, 238, 0.5); color: var(--bone); }
+  .btn-ghost-dark:hover { color: var(--ink); border-color: transparent; }
+
+  /* ---------- grain: everything sits under a film of noise ---------- */
+  .grain {
+    position: fixed; inset: -50%; z-index: 90; pointer-events: none; opacity: 0.16;
+    background-image: var(--noise); background-size: 180px; mix-blend-mode: multiply;
+    animation: grain 0.9s steps(6) infinite;
+  }
+  @keyframes grain {
+    0% { transform: translate(0, 0); } 20% { transform: translate(-4%, 3%); } 40% { transform: translate(3%, -5%); }
+    60% { transform: translate(-6%, -2%); } 80% { transform: translate(5%, 4%); } 100% { transform: translate(-2%, 6%); }
+  }
+  /* a local grain, for photos and dark panels */
+  .grit { position: relative; }
+  .grit::after {
+    content: ''; position: absolute; inset: 0; pointer-events: none; background-image: var(--noise);
+    background-size: 140px; mix-blend-mode: overlay; opacity: 0.55;
+  }
+
+  /* ---------- photos: photocopied, flat grey, contrast pushed ---------- */
+  .photo { filter: grayscale(1) contrast(1.25) brightness(1.04); mix-blend-mode: multiply; }
+  .photo-dark { filter: grayscale(1) contrast(1.3) brightness(0.85); }
+
+  /* ---------- the thermal square ---------- */
+  .thermal { position: absolute; display: block; image-rendering: pixelated; will-change: transform; }
+  .thermal canvas { width: 100%; height: 100%; display: block; image-rendering: pixelated; }
+
+  /* ---------- glitch slices ---------- */
+  .slices { position: relative; overflow: visible; }
+  .slice {
+    position: absolute; left: 0; right: 0; background-repeat: no-repeat; will-change: transform;
+    transform: translate3d(calc(var(--g, 0) * var(--o, 0) * 1px), 0, 0);
+  }
+
+  /* ---------- split text ---------- */
+  .ch { display: inline-block; white-space: pre; will-change: transform; }
+  .mask-line { display: block; overflow: hidden; padding-bottom: 0.06em; margin-bottom: -0.06em; }
+  .mask-inner { display: inline-block; will-change: transform; }
+
+  /* ---------- hover text: letters roll up, a copy rolls in from below ---------- */
+  .roll { position: relative; display: inline-flex; overflow: hidden; vertical-align: bottom; line-height: 1.25; }
+  .roll-char { position: relative; display: inline-block; white-space: pre; transition: transform 0.55s var(--ease); transition-delay: calc(var(--i) * 14ms); }
+  .roll-char::after { content: attr(data-c); position: absolute; top: 100%; left: 0; }
+  @media (hover: hover) { .group:hover .roll-char { transform: translateY(-100%); } }
+  .group:focus-visible .roll-char { transform: translateY(-100%); }
+
+  /* ---------- stag mascot (alpha mask, takes currentColor) ---------- */
+  .stag-mark {
+    display: inline-block; background: currentColor; aspect-ratio: 1;
+    -webkit-mask: url('/img/stag-mark.png') center / contain no-repeat; mask: url('/img/stag-mark.png') center / contain no-repeat;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .grain { animation: none; }
+    .roll-char { transition: none; }
+  }
 }
