@@ -26,19 +26,52 @@ async function sample(max: number) {
   g.drawImage(im, 0, 0, IW, IH)
   const d = g.getImageData(0, 0, IW, IH).data
   const pos: number[] = [], tone: number[] = []
+
+  // How dark each pixel is against the paper, and which pixels belong to the poster's own printed
+  // squares (saturated colour), grown by a few pixels to take in their light fringe.
+  const N = IW * IH
+  const dark = new Float32Array(N), sq = new Uint8Array(N)
+  for (let i = 0; i < N; i++) {
+    const r = d[i * 4], gg = d[i * 4 + 1], b = d[i * 4 + 2]
+    const x = i % IW, y = (i / IW) | 0
+    const lum = (0.299 * r + 0.587 * gg + 0.114 * b) / 255
+    dark[i] = Math.max(0, (0.84 - lum) / 0.84)
+    const eye = Math.hypot(x - EYE[0], y - EYE[1]) < 9
+    if (Math.max(r, gg, b) - Math.min(r, gg, b) > 34 && !eye) sq[i] = 1
+  }
+  const GROW = 6, grown = new Uint8Array(N)
+  for (let y = 0; y < IH; y++) for (let x = 0; x < IW; x++) {
+    if (!sq[y * IW + x]) continue
+    for (let yy = Math.max(0, y - GROW); yy <= Math.min(IH - 1, y + GROW); yy++)
+      for (let xx = Math.max(0, x - GROW); xx <= Math.min(IW - 1, x + GROW); xx++) grown[yy * IW + xx] = 1
+  }
+  // The page draws those squares itself, and they lean with the cursor, so a hole cut where they
+  // were printed shows as a paper-coloured gap beside each one. Fill it instead: every covered
+  // pixel takes the fur on either side of it along its row, blended, with a little grain.
+  for (let y = 0; y < IH; y++) {
+    for (let x = 0; x < IW; x++) {
+      if (!grown[y * IW + x]) continue
+      let x1 = x
+      while (x1 < IW && grown[y * IW + x1]) x1++
+      const L = x > 0 ? dark[y * IW + x - 1] : -1, R = x1 < IW ? dark[y * IW + x1] : -1
+      for (let k = x; k < x1; k++) {
+        const t = (k - x + 1) / (x1 - x + 1)
+        const v = L < 0 ? R : R < 0 ? L : L + (R - L) * t
+        dark[y * IW + k] = Math.max(0, Math.min(1, v * (0.85 + Math.random() * 0.3)))
+      }
+      x = x1
+    }
+  }
+
   // first pass: weigh every pixel by how dark it is against the paper
   const cand: number[] = []
   let total = 0
   for (let y = 0; y < IH; y++) for (let x = 0; x < IW; x++) {
     if (SKIP.some(([sx, sy, sw, sh]) => x >= sx && x < sx + sw && y >= sy && y < sy + sh)) continue
-    const i = (y * IW + x) * 4, r = d[i], gg = d[i + 1], b = d[i + 2]
-    const sat = Math.max(r, gg, b) - Math.min(r, gg, b)
     const eye = Math.hypot(x - EYE[0], y - EYE[1]) < 9
-    if (sat > 34 && !eye) continue // a thermal square: the page draws those itself
-    const lum = (0.299 * r + 0.587 * gg + 0.114 * b) / 255
-    const dark = Math.max(0, (0.84 - lum) / 0.84)
-    if (dark < 0.04) continue
-    const w = Math.pow(dark, 1.15)
+    const dk = dark[y * IW + x]
+    if (dk < 0.04) continue
+    const w = Math.pow(dk, 1.15)
     cand.push(x, y, w, eye ? 1 : 0)
     total += w
   }
@@ -57,9 +90,13 @@ async function sample(max: number) {
   return { pos: new Float32Array(pos), tone: new Float32Array(tone), n: tone.length }
 }
 
-/** A full-size SIM, in box units: cut corner, eight contacts in two columns. */
+/**
+ * A full-size SIM, in box units: cut corner, eight contacts in two columns, and a real thickness T,
+ * so the edge shows as a wall when the card turns. Face and contacts sit on the front; the edge
+ * points run through the depth, with a crisp outline at the front and another at the back.
+ */
 function simShape(n: number) {
-  const W = 0.84, H = 0.53, CUT = 0.11, LIFT = 0.075
+  const W = 0.84, H = 0.53, CUT = 0.11, LIFT = 0.075, T = 0.05
   const inCard = (x: number, y: number) => Math.abs(x) <= W / 2 && Math.abs(y) <= H / 2 && (W / 2 - x) + (H / 2 - y) > CUT
   const pad = (x: number, y: number) => {
     const lx = x + 0.17, ly = y
@@ -70,21 +107,23 @@ function simShape(n: number) {
   }
   const out = new Float32Array(n * 4)
   for (let i = 0; i < n; i++) {
-    let x = 0, y = 0, kind = 0
+    let x = 0, y = 0, z = T / 2 + (Math.random() - 0.5) * 0.006, kind = 0
     const r = Math.random()
-    if (r < 0.34) {
+    if (r < 0.3) {
       do { x = -0.31 + Math.random() * 0.28; y = -0.11 + Math.random() * 0.22 } while (!pad(x, y))
       kind = 1
-    } else if (r < 0.56) {
+    } else if (r < 0.62) {
       const t = Math.random() * (2 * W + 2 * H)
       if (t < W) { x = -W / 2 + t; y = -H / 2 } else if (t < W + H) { x = W / 2; y = -H / 2 + (t - W) }
       else if (t < 2 * W + H) { x = W / 2 - (t - W - H); y = H / 2 } else { x = -W / 2; y = H / 2 - (t - 2 * W - H) }
       if (!inCard(x, y)) { const s = Math.random(); x = W / 2 - CUT * s; y = H / 2 - CUT * (1 - s) }
+      const e = Math.random()
+      z = e < 0.35 ? T / 2 : e < 0.7 ? -T / 2 : (Math.random() - 0.5) * T
       kind = 0.5
     } else {
       do { x = (Math.random() - 0.5) * W; y = (Math.random() - 0.5) * H } while (!inCard(x, y) || pad(x, y))
     }
-    out[i * 4] = x; out[i * 4 + 1] = y + LIFT; out[i * 4 + 2] = (Math.random() - 0.5) * 0.012; out[i * 4 + 3] = kind
+    out[i * 4] = x; out[i * 4 + 1] = y + LIFT; out[i * 4 + 2] = z; out[i * 4 + 3] = kind
   }
   return out
 }
@@ -123,10 +162,13 @@ const vert = /* glsl */ `
     p.x += (hash(row + 3.1) - 0.5) * 0.55 * gl * hit;
     p.x += (hash(row * 7.3 + tick) - 0.5) * 0.03 * gl;
 
-    // dust: fur lifts off to the right, top first, and drifts
+    // dust: the fur bursts outward from the stag's own centre, every way at once, top first, so
+    // the cloud stays where the stag stood rather than blowing off to one side
     float dust = smoothstep(0.0, 1.0, clamp((uP - 0.24) * 3.2 - aRnd.x * 0.9 + (p.y + 0.5) * 0.4, 0.0, 1.0));
-    p.x += dust * (0.25 + aRnd.y * 1.1);
-    p.y += dust * (sin(aRnd.z * 20.0 + uTime * 0.6) * 0.12 + (aRnd.w - 0.4) * 0.35);
+    vec2 out2 = p.xy + (aRnd.xy - 0.5) * 0.5;
+    out2 = out2 / max(length(out2), 0.001);
+    float reach = 0.18 + aRnd.y * 0.62;
+    p.xy += dust * (out2 * reach + vec2(sin(aRnd.z * 20.0 + uTime * 0.6), cos(aRnd.w * 17.0 + uTime * 0.5)) * 0.06);
     p.z += dust * (aRnd.x - 0.5) * 0.8;
 
     // gather into the SIM, each point a beat after the last
