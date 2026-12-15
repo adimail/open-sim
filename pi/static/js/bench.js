@@ -656,6 +656,7 @@ function paletteItems() {
     { t: "Issue a SIM", k: "page", sub: "Setup, part 4", run: () => go("bench") },
     { t: "Subscribers", k: "page", run: () => go("subs") },
     ...STATIONS.map((x, i) => ({ t: `${x.n} ${x.t}`, k: "step", sub: i > sg ? "locked: finish the step before" : x.s, off: i > sg || !connected() || !ready(), run: () => go("bench", i) })),
+    { t: theme() === "dark" ? "Switch to light mode" : "Switch to dark mode", k: "action", run: () => setTheme(theme() === "dark" ? "light" : "dark", true) },
     { t: S.trace ? "Hide the wire log" : "Show the wire log", k: "action", run: () => { S.trace = !S.trace; localStorage.setItem("opensim.wirelog", S.trace ? "on" : "off"); go("bench"); } },
     ...rows.map(r => ({ t: r.label || r.imsi, k: "SIM", sub: `${imsiFmt(r.imsi)} · ${r.fp} · ${r.result || "not tested"}`,
                         run: () => { S.q = r.imsi; $("subs-q").value = r.imsi; go("subs"); } })),
@@ -772,3 +773,21 @@ window.addEventListener("pagehide", unlisten);
 if (!document.hidden) listen();
 getState().then(render).catch(() => {});
 setInterval(() => { $("oled-age").textContent = S.screen && S.screen.state !== "NONE" ? ago(S.screen.t) : ""; $("facts-age").textContent = S.st && S.st.sim_t ? "read from the chip " + ago(S.st.sim_t) : ""; }, 1000);
+
+// light and dark: follows the system until the person picks one, then remembers the pick
+const theme = () => document.documentElement.dataset.theme === "dark" ? "dark" : "light";
+function setTheme(t, save) {
+  const root = document.documentElement;
+  root.classList.add("theme-switching");
+  root.dataset.theme = t;
+  if (save) { try { localStorage.setItem("opensim.theme", t); } catch (e) {} }
+  const next = t === "dark" ? "Switch to light mode" : "Switch to dark mode";
+  const b = $("theme-toggle"); b.title = next; b.setAttribute("aria-label", next);
+  requestAnimationFrame(() => requestAnimationFrame(() => root.classList.remove("theme-switching")));
+}
+$("theme-toggle").onclick = () => setTheme(theme() === "dark" ? "light" : "dark", true);
+matchMedia("(prefers-color-scheme: dark)").addEventListener("change", e => {
+  let saved = null; try { saved = localStorage.getItem("opensim.theme"); } catch (err) {}
+  if (!saved) setTheme(e.matches ? "dark" : "light", false);
+});
+setTheme(theme(), false);
