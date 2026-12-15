@@ -4,8 +4,8 @@ import { gsap, reducedMotion, SCRUB } from '../lib/scroll'
 import { Scramble } from '../components/Type'
 
 /**
- * Chapter 9. Straight talk after the proof: what is the 3GPP standard, what is actually new,
- * and what is not solved yet. Four columns, each stamped in as it crosses the screen.
+ * Chapter 9. Straight talk after the proof: what is the 3GPP standard, what is actually new.
+ * Three columns, each stamped in as it crosses the screen.
  */
 export function Straight() {
   const root = useRef<HTMLElement>(null)
@@ -30,13 +30,13 @@ export function Straight() {
       </div>
       <p className="mono text-[12.5px] leading-[1.65] text-ink-2 max-w-[70ch] mb-[8svh]">
         Refusing fake networks and replays is what every SIM does. We show we follow the standard.
-        The new part is where the key lives. And here is what we haven't solved yet.
+        The new part is where the key lives.
       </p>
-      <div className="grid md:grid-cols-2 xl:grid-cols-4 gap-x-10 gap-y-[8svh]">
+      <div className="grid md:grid-cols-2 xl:grid-cols-3 gap-x-10 gap-y-[8svh]">
         {STRAIGHT.map((c, i) => (
           <div key={c.k} className="st-col relative pt-6">
             <span className="st-rule absolute left-0 right-0 top-0 h-px bg-ink origin-left" />
-            <div className="flex items-baseline justify-between gap-4">
+            <div className="flex flex-wrap items-end justify-between gap-x-4 gap-y-3">
               <span className="st-k stencil font-[800] uppercase leading-[0.85] text-[clamp(44px,5vw,88px)] whitespace-nowrap" style={{ filter: 'url(#stamp)' }}>
                 {c.k}
               </span>

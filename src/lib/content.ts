@@ -110,7 +110,7 @@ export const VERDICTS: { lines: [string, string]; tone: 'ok' | 'bad' | 'plain'; 
   { lines: ['TESTED OK:1', 'BLOCKED:3'], tone: 'ok', label: 'Acceptance test' },
 ]
 
-/** Straight talk on the landing page: what is the standard, what is new, what is not done yet. */
+/** Straight talk on the landing page: what is the standard, what is new. */
 export const STRAIGHT: { k: string; title: string; items: { t: string; d: string }[] }[] = [
   {
     k: 'Today', title: 'What it is',
@@ -133,14 +133,6 @@ export const STRAIGHT: { k: string; title: string; items: { t: string; d: string
       { t: 'Kept in an isolated vault', d: 'Its own Xous process behind the MMU. The shell that talks to the outside never sees the key.' },
       { t: 'Wrapped by the keystore', d: 'What survives power-off is only the key wrapped under the chip\'s own secret.' },
       { t: 'On the CPU\'s AES instructions', d: 'sim aes-check names the AES the vault runs on and times it against software AES on the board.' },
-    ],
-  },
-  {
-    k: 'Not yet', title: 'What we haven\'t solved',
-    items: [
-      { t: 'Developer mode', d: 'Whoever holds our board can reflash it and read the keys. Fix: operator-signed firmware, then lockdown.' },
-      { t: 'Demo transport key', d: 'Public in the repo. A real operator agrees one per batch with the issuer, or uses a key agreement.' },
-      { t: 'The SIM contacts', d: 'ISO 7816 on the BIO cores: a card reader getting an ATR and one SELECT answered is the next milestone.' },
     ],
   },
 ]
