@@ -52,20 +52,20 @@ It follows the 3GPP standard (Milenage on the CPU's AES instructions), so like e
 
 <table>
   <tr>
-    <td width="50%"><img src="docs/assets/screenshots/bench-verify.jpg" alt="Bench: acceptance test passed 4/4, SIM's own OLED shows TESTED OK:1 BLOCKED:3"></td>
-    <td width="50%"><img src="docs/assets/screenshots/bench-issue-key.jpg" alt="Bench: a new key made in the chip, only its fingerprint and a sealed copy come back"></td>
+    <td width="50%"><img src="docs/assets/screenshots/setup.jpg" alt="Setup: choose the network core (Osmocom OsmoHLR), MCC and MNC, and whether the core stores OPc or OP"></td>
+    <td width="50%"><img src="docs/assets/screenshots/bench-issue-key.jpg" alt="Issue key: a new key made in the chip; only its fingerprint and a sealed copy leave the chip"></td>
   </tr>
   <tr>
-    <td><b>Verify.</b> The SIM accepts its own network and refuses a fake base station, a replay and a wrong-key network. Left: what the chip's OLED says. Right: every byte on the wire, decoded.</td>
-    <td><b>Issue key.</b> The chip's TRNG makes a fresh 128-bit key. The station only ever sees its fingerprint (<code>6a3244</code>) and a sealed copy.</td>
+    <td><b>Setup.</b> Done once per bench: confirm the link to the board, then choose the network core and its country and network codes.</td>
+    <td><b>Issue key.</b> The chip's TRNG makes a fresh 128-bit key. Only its fingerprint (<code>5d73ae</code>) and a sealed copy leave the chip; the network unseals it and checks the fingerprint matches.</td>
   </tr>
   <tr>
-    <td><img src="docs/assets/screenshots/subscribers.jpg" alt="Subscribers issued at the bench: fingerprints only, no keys"></td>
-    <td><a href="https://adimail.github.io/open-sim/"><img src="docs/assets/screenshots/website.jpg" alt="Open SIM website"></a></td>
+    <td><img src="docs/assets/screenshots/bench-verify.jpg" alt="Verify: acceptance test passed 4/4, the exchange decoded step by step, and the test certificate"></td>
+    <td><img src="docs/assets/screenshots/bench-connect.jpg" alt="Connect: a sealed record for the network core, then the core logs in to the chip"></td>
   </tr>
   <tr>
-    <td><b>Subscribers.</b> Every SIM issued, with test result and the SIM's own counts. No keys stored, only fingerprints.</td>
-    <td><b>Website.</b> <a href="https://adimail.github.io/open-sim/">adimail.github.io/open-sim</a>: the story, the whitepaper and how it works.</td>
+    <td><b>Verify.</b> The SIM accepts its own network and refuses a fake base station, a replay and a wrong-key network. Every step of the exchange is decoded, and the result becomes a certificate.</td>
+    <td><b>Connect.</b> The station builds a sealed record for the network core (Osmocom OsmoHLR here). The core gets the key only sealed, then logs in to the chip itself.</td>
   </tr>
 </table>
 
