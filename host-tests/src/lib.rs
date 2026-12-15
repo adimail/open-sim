@@ -4,6 +4,9 @@
 #[path = "../../src/cmds/trng_cmd/simkey.rs"]
 pub mod simkey;
 
+#[path = "../../src/cmds/sim_cmd/aes_check.rs"]
+pub mod aes_check;
+
 #[path = "../../src/cmds/sim_cmd/keys.rs"]
 pub mod keys;
 

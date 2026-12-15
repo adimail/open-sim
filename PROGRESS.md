@@ -1,6 +1,6 @@
 # Open SIM: Progress
 
-*Updated: Tue 15 Dec 2026, 00:30 IST. Deadline: Tue 15 Dec, 9 pm ET (**Wed 16 Dec, 7:30 am IST**).*
+*Updated: Tue 15 Dec 2026, 20:55 IST. Deadline: Tue 15 Dec, 9 pm ET (**Wed 16 Dec, 7:30 am IST**).*
 
 ## Where we are
 **Everything is built and proven on the real board.** Left: **the video**, then submission.
@@ -8,7 +8,7 @@
 ## Proven on the real board (Mon 14 – Tue 15 Dec)
 | Feature | Result on the board |
 |---|---|
-| SIM on the chip: files, APDUs, Milenage on hardware AES, OLED verdict | ✅ matches 3GPP Test Set 1 exactly |
+| SIM on the chip: files, APDUs, Milenage on the CPU's AES instructions (Zkn), OLED verdict | ✅ matches 3GPP Test Set 1 exactly |
 | Full demo, public test key (`login.py all`) | ✅ 5/5 |
 | Key in its own Xous process (`sim-vault`), shell never holds it | ✅ `VAULT 9 SHELL 8` |
 | Chip-made key (`sim provision`): TRNG key, sealed for the operator, login with it | ✅ |
@@ -22,7 +22,18 @@
 
 **Safety check of the RRAM writes** (done before flashing): slots 1000/1001 sit in the keystore's **Application** range (384–1920), which Xous reserves for user apps. The keystore refuses any other index, so boot keys, IFR and one-way counters can't be reached. One RRAM write per accepted login.
 
-Tests: host **44/44**, Python **65/65** (on the Pi).
+Tests: host **45/45**, Python **65/65**.
+
+## Devang's feedback (15 Dec evening)
+| Item | Status |
+|---|---|
+| Wording: "runs a SIM's authentication on open silicon", not "a SIM card" | ✅ README, firmware-context, video script |
+| Fake/replay = the standard; new = key born in chip, MMU vault, keystore-wrapped | ✅ README intro, "At a glance", security section |
+| Developer mode: anyone holding the board can reflash and read keys; fix = own signing keys + `lockdown` | ✅ README "Honest limits" (we do NOT run lockdown on our board) |
+| Transport key origin; simplified replay check (strictly-higher SQN, not Annex C) | ✅ README security section + limits |
+| Video: Pi = phone + network in first 20 s; Osmocom 5/5; key made + sealed; OLED refusing fake network | ✅ `docs/video.md` rewritten |
+| Prove hardware AES: `sim aes-check` (vault times `aes::zkn::Aes128` vs `aes::soft::Aes128Soft`, FIPS-197, Test Set 1) | 🟡 built + host-tested; **flash `apps.uf2` and run `python3 aes_check.py`**, then put the real numbers in README "Proof" |
+| ISO 7816 contacts on BIO | ❌ not started: needs a card reader + SIM adapter, too risky before the deadline |
 
 ## Run the demo
 1. Pi on, LAN cable to the laptop (Internet Connection Sharing on), Dabao + OLED in a **black USB port** on the Pi.
@@ -36,9 +47,10 @@ Tests: host **44/44**, Python **65/65** (on the Pi).
 Rollback firmware (laptop): `D:\Dabao\firmware-backup\apps-KNOWN-GOOD-demo-5of5.uf2` (pre-vault, test key, RAM only).
 
 ## Left (in order)
-1. **Video, 3–4 min** (script: `docs/video.md`). Film the OLED in every shot.
-2. **Submission:** public repo, video link in the README, clean-clone check (`host-tests`: `cargo test`; `bash tools/build-apps.sh`).
-3. Only if time is left: SIM profiles (enterprise, iot, operator); ISO 7816 SIM contacts via BIO.
+1. **Flash the new `apps.uf2`**, run `cd pi && python3 aes_check.py`, note the speed-up. Re-check `login.py all` 5/5.
+2. **Video, 3–4 min** (script: `docs/video.md`). Film the OLED in every shot.
+3. **Submission:** public repo, video link in the README, clean-clone check (`host-tests`: `cargo test`; `bash tools/build-apps.sh`).
+4. Only if time is left: SIM profiles (enterprise, iot, operator); ISO 7816 SIM contacts via BIO.
 
 ## Don't claim in the video
 - "Works in a phone": needs the ISO 7816 contacts (not done).

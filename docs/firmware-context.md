@@ -9,11 +9,12 @@ paths below are relative to that branch.
 
 ## 1. What Open SIM is
 
-A SIM card's job, running on an open-design chip. The **Dabao** board (the **Baochip-1x**
-microcontroller) acts as the SIM: it holds the subscriber's secret key, runs the 3GPP
-**Milenage** authentication on the chip's hardware AES, refuses fake networks and replayed
+A SIM's authentication, running on an open-design chip. The **Dabao** board (the **Baochip-1x**
+microcontroller) runs the SIM side: it holds the subscriber's secret key, runs the 3GPP
+**Milenage** authentication on the CPU's AES instructions (RISC-V Zkn), refuses fake networks and replayed
 challenges, and shows its own verdict on an OLED wired to the chip. A **Raspberry Pi 4B**
-plays the phone and the network's authentication centre.
+plays the phone and the network's authentication centre, over USB: a modem can't use the
+board until the ISO 7816 SIM contacts are done (next step).
 
 **Built for:** operators of private 4G/5G networks (factories, ports, campuses, labs,
 hospitals) who issue their own SIMs but must otherwise trust a closed chip.
@@ -27,7 +28,7 @@ inspected. Not that the chip is unhackable.
 
 | Part | Detail |
 |---|---|
-| Chip | **Baochip-1x**: RISC-V at 350 MHz, MMU, 4 BIO pin coprocessors (700 MHz), 4 MiB ReRAM, 2 MiB SRAM, TRNG, AES engine, keystore, one-way counters. Design published down to the RTL; package designed for IRIS infrared inspection |
+| Chip | **Baochip-1x**: RISC-V at 350 MHz, MMU, 4 BIO pin coprocessors (700 MHz), 4 MiB ReRAM, 2 MiB SRAM, TRNG, AES instructions (RISC-V Zkn), keystore, one-way counters. Design published down to the RTL; package designed for IRIS infrared inspection |
 | Board | **Dabao**. Pins are **3.3 V only** |
 | Buttons | **PROG** is nearest the USB connector; **RESET** is farthest |
 | Screen | SSD1306 128×64 OLED on I2C: SCL **PB11**, SDA **PB12**, 3.3 V, GND. Address 0x3C or 0x3D (probed) |
@@ -85,7 +86,7 @@ connection that is never closed; repeated opens froze the console.
 | `sim-vault` | `src/bin/sim-vault/main.rs` | The SIM itself, in its own process: key, Milenage, TRNG, keystore slots |
 
 Key dependencies: `bao1x-hal`, `bao1x-hal-service` (TRNG, HAL), `bao1x-api` (I2C),
-`keystore` (RRAM app slots + key wrapping), `aes` (hardware AES with feature `bao1x`),
+`keystore` (RRAM app slots + key wrapping), `aes` (AES instructions, `aes::zkn::Aes128`, with feature `bao1x`),
 `usb-bao1x` (USB serial console), `bio-lib`, `xous-names`, `ticktimer`, `log-server`.
 `getrandom` is patched to the xous-core rev.
 
@@ -102,7 +103,7 @@ Key dependencies: `bao1x-hal`, `bao1x-hal-service` (TRNG, HAL), `bao1x-api` (I2C
  │ station.py  bench     │ ◄─RES─── │                            │ ◄─────── │        ▼                             │
  │ login.py    scenarios │          └────────────────────────────┘  R …    │ vault process (sim-vault)            │
  └───────────────────────┘                                                  │  Usim: files, APDUs, AUTHENTICATE    │
-                                                                            │  Milenage on hardware AES            │
+                                                                            │  Milenage on AES instructions        │
                                                                             │  TRNG → new Ki; keystore slots       │
                                                                             └──────────────────────────────────────┘
                                                                               OLED shows the SIM's own verdict
@@ -213,7 +214,10 @@ It holds verdicts and counters only, **never** XMAC, AK, CK or IK.
 | 4 | 8 | 0x04 | IK |
 | 5 | 12 | 0x08 | AK\* = OUT5[0..6] |
 
-The `aes` crate uses the chip's AES engine on the board and software AES on the host.
+The `aes` crate uses the CPU's AES instructions (RISC-V Zkn, `aes::zkn::Aes128`) on the board
+and software AES on the host. `sim aes-check` (`aes_check.rs`, runs in the vault) proves it on the
+board: it names the type, times 20,000 blocks on it against `aes::soft::Aes128Soft`, and checks
+FIPS-197, that both agree, and Test Set 1's RES.
 **OP** is the public Test Set 1 value for both the test key and chip-made keys.
 
 ### Keys
@@ -373,7 +377,7 @@ Releases carry the demo test key only.
 
 | What | Result |
 |---|---|
-| Milenage on hardware AES vs 3GPP TS 35.208 Test Set 1 | exact: `DB08 A54211D5E3BA50BF 10 B40BA9A3…F8CB 10 F769BCD7…3441` |
+| Milenage on AES instructions vs 3GPP TS 35.208 Test Set 1 | exact: `DB08 A54211D5E3BA50BF 10 B40BA9A3…F8CB 10 F769BCD7…3441` |
 | Full scenario run (`login.py all`) | 5/5 |
 | Key in its own process | `VAULT 9 SHELL 8` |
 | Chip-made key: TRNG → sealed → login with it | ✅ |
