@@ -1,263 +1,294 @@
-# Open SIM
+<a href="https://adimail.github.io/open-sim/">
+  <img src="docs/assets/header.jpg" alt="Open SIM: the SIM you can check. Open code, open key handling, and a chip whose design is public." width="100%">
+</a>
 
-**An inspectable SIM for private 4G/5G networks: code, keys and chip design anyone can check.**
+<p align="center">
+  <b>Open SIM</b>: a 3GPP SIM card, rebuilt as Rust firmware on open silicon.
+</p>
 
-Every phone proves who it is to a mobile network with a secret key locked inside a SIM, and nobody outside a few manufacturers can check the chips that hold those keys. Open SIM runs the SIM's job on the **Baochip-1x** (Dabao board), a microcontroller whose design is published down to the RTL. It does real 3GPP authentication (Milenage), refuses fake networks and replayed challenges, and shows its own verdict on its own screen.
+<p align="center">
+  <a href="https://adimail.github.io/open-sim/"><img alt="Website" src="https://img.shields.io/badge/website-adimail.github.io%2Fopen--sim-0d0d0d?style=flat-square"></a>
+  <a href="https://github.com/betrusted-io/xous-core/blob/main/README-baochip.md"><img alt="Chip: Baochip-1x" src="https://img.shields.io/badge/chip-Baochip--1x%20(Dabao)-a6f23a?style=flat-square&labelColor=0d0d0d"></a>
+  <img alt="RISC-V" src="https://img.shields.io/badge/RISC--V-RV32IMAC%20·%20350%20MHz-283272?style=flat-square">
+  <a href="https://github.com/betrusted-io/xous-core"><img alt="OS: Xous" src="https://img.shields.io/badge/OS-Xous%20microkernel-6d3fd6?style=flat-square"></a>
+  <img alt="Rust" src="https://img.shields.io/badge/firmware-Rust-b7410e?style=flat-square&logo=rust&logoColor=white">
+  <br>
+  <img alt="3GPP Milenage" src="https://img.shields.io/badge/3GPP-TS%2035.206%20Milenage-d0359b?style=flat-square">
+  <img alt="Test Set 1" src="https://img.shields.io/badge/TS%2035.208%20Test%20Set%201-exact%20match-2e7d32?style=flat-square">
+  <img alt="Osmocom" src="https://img.shields.io/badge/Osmocom%20challenges-5%2F5-2e7d32?style=flat-square">
+  <img alt="Raspberry Pi" src="https://img.shields.io/badge/bench-Raspberry%20Pi%204B-c51a4a?style=flat-square&logo=raspberrypi&logoColor=white">
+</p>
 
-## Who it's for
-
-**Organisations that run their own private 4G/5G network**: factories, ports, mines, campuses, hospitals and research labs. They already run open-source network cores (for example Open5GS or srsRAN) and issue their own SIMs with their own keys. But the chip that holds those keys is still a closed box from a SIM vendor.
-
-Open SIM gives them a SIM they can audit end to end:
-
-| A private-network operator asks | Open SIM answers |
-|---|---|
-| "What code touches our subscriber keys?" | All of it is in this repo (Rust, about 650 lines for the SIM logic) |
-| "Does the chip do what its design says?" | The Baochip-1x design is published down to the RTL (the chip's circuit source) |
-| "Will it refuse a fake base station?" | Yes: forged challenges are refused on the chip, and its own screen says so |
-| "Can we customise it for our network?" | Yes: change the code, rebuild, reflash. No vendor in the loop |
-
-Other groups benefit too (telecom security researchers, IoT makers, high-assurance users), but the private-network operator is who we design for.
-
-Built for the CrossBar Dabao Open Hardware hackathon. Background and motivation: [docs/opensim.md](docs/opensim.md). Where it fits in robotics, logistics, IoT and healthcare: [docs/applications.md](docs/applications.md). New to the terms? [docs/glossary.md](docs/glossary.md).
+<p align="center">
+  <a href="https://adimail.github.io/open-sim/"><b>Website</b></a> ·
+  <a href="https://adimail.github.io/open-sim/how-it-works/"><b>How it works</b></a> ·
+  <a href="SETUP.md"><b>Setup guide</b></a> ·
+  <a href="docs/firmware-context.md"><b>Firmware reference</b></a> ·
+  <a href="docs/glossary.md"><b>Glossary</b></a> ·
+  <a href="docs/applications.md"><b>Applications</b></a>
+</p>
 
 ---
 
-## The provisioning station
+Every phone proves who it is with a secret key locked inside a SIM, and nobody outside a few vendors can check the chip that holds that key. **Open SIM runs the SIM's whole job on the Baochip-1x**, a chip whose design is published down to the RTL (its circuit source code). It does real 3GPP authentication on the chip's hardware AES, **makes its own key** with the chip's random generator, keeps it **in its own MMU-isolated process**, refuses **fake networks** and **replayed** challenges, and draws its own verdict on an OLED wired to the chip.
 
-The Pi runs the tool our user would actually use: a **bench for issuing Open SIMs**. Four stations, in order:
+**Built for** operators of **private 4G/5G networks** (factories, ports, campuses, hospitals, labs) who issue their own SIMs but must still trust a closed chip.
 
-| # | Station | What happens | The SIM's own OLED |
+## At a glance
+
+|                      | What we show                                                                                                                                                               | Proof                                                                    |
+| -------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------ |
+| **Works**            | A live board, not a slide: a Raspberry Pi bench issues, registers and tests a SIM that runs on the Dabao, end to end                                                       | 5/5 scenarios on the board; bench run **PASSED 4/4**; survives power-off |
+| **New**              | The first SIM we know of where **every layer can be inspected**: firmware, key handling, OS and the silicon itself. The key is **born in the chip** and only leaves sealed | Chip-made key → sealed → installed → login proven                        |
+| **Open**             | All source here: chip firmware (Rust) and bench (Python). Anyone with a Dabao reproduces it in an afternoon                                                                | [Reproduce it](#reproduce-it), [SETUP.md](SETUP.md)                      |
+| **Uses the silicon** | AES engine, TRNG, MMU + Xous processes, keystore, RRAM, I2C, USB, all on one chip. BIO drives the real SIM wire next; IRIS lets anyone check the die                       | [The whole chip, mapped](#the-whole-chip-mapped)                         |
+
+---
+
+## See it
+
+<table>
+  <tr>
+    <td width="50%"><img src="docs/assets/screenshots/bench-verify.jpg" alt="Bench: acceptance test passed 4/4, SIM's own OLED shows TESTED OK:1 BLOCKED:3"></td>
+    <td width="50%"><img src="docs/assets/screenshots/bench-issue-key.jpg" alt="Bench: a new key made in the chip, only its fingerprint and a sealed copy come back"></td>
+  </tr>
+  <tr>
+    <td><b>Verify.</b> The SIM accepts its own network and refuses a fake base station, a replay and a wrong-key network. Left: what the chip's OLED says. Right: every byte on the wire, decoded.</td>
+    <td><b>Issue key.</b> The chip's TRNG makes a fresh 128-bit key. The station only ever sees its fingerprint (<code>6a3244</code>) and a sealed copy.</td>
+  </tr>
+  <tr>
+    <td><img src="docs/assets/screenshots/subscribers.jpg" alt="Subscribers issued at the bench: fingerprints only, no keys"></td>
+    <td><a href="https://adimail.github.io/open-sim/"><img src="docs/assets/screenshots/website.jpg" alt="Open SIM website"></a></td>
+  </tr>
+  <tr>
+    <td><b>Subscribers.</b> Every SIM issued, with test result and the SIM's own counts. No keys stored, only fingerprints.</td>
+    <td><b>Website.</b> <a href="https://adimail.github.io/open-sim/">adimail.github.io/open-sim</a>: the story, the whitepaper and how it works.</td>
+  </tr>
+</table>
+
+---
+
+## Why this needs the Baochip-1x
+
+A SIM's whole job is to guard one secret. With a commercial SIM you take the vendor's word that the chip does that. The Baochip-1x is the first chip we could find where **each thing a trustworthy SIM depends on is open and on one die**:
+
+| A trustworthy SIM needs…                              | Commercial SIM chip | Typical open MCU (ESP32, RP2040, STM32)       | **Baochip-1x**                                                  |
+| ----------------------------------------------------- | ------------------- | --------------------------------------------- | --------------------------------------------------------------- |
+| A hardware design you can read                        | Secret, under NDA   | Closed silicon                                | **RTL published**                                               |
+| A way to check the chip in your hand _is_ that design | Not possible        | Not possible                                  | Package made for **IRIS** infrared die inspection               |
+| An OS that keeps the key away from parsing code       | Closed JavaCard OS  | No process isolation (no MMU, at most an MPU) | **MMU + Xous**: one process per service                         |
+| A real random source for keys                         | Black box           | Varies, often undocumented                    | On-chip **TRNG**                                                |
+| Fast, standard crypto                                 | Black box           | Varies                                        | On-chip **AES** engine                                          |
+| Key storage tied to _this_ chip                       | Black box           | External flash, readable                      | **Keystore** + **RRAM**, keys wrapped by the chip's root secret |
+| Exact pin timing for the SIM wire (ISO 7816)          | Fixed UART          | Bit-bang or PIO                               | **BIO**: 4 programmable I/O cores at 700 MHz                    |
+
+The claim is not "unhackable". It's that **every layer a SIM depends on can be inspected**, and no other SIM runs on a chip like that.
+
+---
+
+## Architecture
+
+### The big picture
+
+<p align="center"><img src="docs/assets/big-picture.png" alt="The big picture: a private 4G/5G operator's authentication centre challenges the subscriber device, the Baochip-1x SIM answers only if the network is genuine and the challenge is fresh, and refuses fake base stations" width="100%"></p>
+
+The network sends a challenge, the device passes it to the SIM as a standard APDU, and the SIM answers only if every check passes. A fake base station gets refused on the chip, and the verdict appears on the chip's own screen.
+
+### The system as built
+
+<p align="center"><img src="docs/assets/project-architecture.png" alt="Open SIM architecture: operator laptop, Raspberry Pi bench, Dabao with shell and sim-vault processes on Xous, AES, TRNG, keystore, RRAM, I2C OLED" width="100%"></p>
+
+Three parts, one wire between each:
+
+| Part                   | Plays the role of                                   | Runs                                                                               |
+| ---------------------- | --------------------------------------------------- | ---------------------------------------------------------------------------------- |
+| **Dabao (Baochip-1x)** | **The SIM**                                         | Rust firmware on Xous: two processes, `baochip` (shell) and `sim-vault` (the SIM)  |
+| **Raspberry Pi 4B**    | **The phone + the network's authentication centre** | Python: Milenage, challenges, the 4-step provisioning bench, web UI, read-only API |
+| **Laptop browser**     | **The operator**                                    | The bench page at `http://<pi>:5000`                                               |
+
+The Pi talks to the chip over **USB serial** with the **same APDUs** (smart-card commands) a phone sends over SIM contacts.
+
+### Inside the chip
+
+<p align="center"><img src="docs/assets/inside-the-chip.png" alt="Inside the Baochip-1x: shell process and vault process separated by the MMU with a single connection, keystore RRAM slots 1000 and 1001, the OLED verdict, and the chip blocks the SIM relies on" width="100%"></p>
+
+The key lives in one place: the vault process, behind the MMU. The shell holds the only connection to it, lends it one 4 KiB page per command, and never sees the key. What survives power-off is stored only wrapped by a key derived from the chip's own root secret.
+
+#### The whole chip, mapped
+
+| Baochip-1x block                    | What Open SIM uses it for                                                            | Where                    | Status                           |
+| ----------------------------------- | ------------------------------------------------------------------------------------ | ------------------------ | -------------------------------- |
+| **RISC-V core** (RV32IMAC, 350 MHz) | Runs the SIM: files, APDUs, AUTHENTICATE                                             | `usim.rs`                | On the board                     |
+| **AES engine**                      | Milenage f1–f5\*, key fingerprint (KCV), sealing new keys                            | `milenage.rs`, `keys.rs` | On the board                     |
+| **TRNG** | Every new SIM key (`sim provision`); stuck-output check | `vault.rs`, `keys.rs` | On the board |
+| **MMU + Xous**                      | Key lives only in `sim-vault`; the shell never sees it; vault accepts one connection | `src/bin/sim-vault/`     | On the board (`VAULT 9 SHELL 8`) |
+| **Keystore**                        | Wraps the key under a key derived from the chip's root secret                        | `persist.rs`             | On the board                     |
+| **RRAM** (4 MiB)                    | Wrapped key, IMSI and replay counter survive power-off (app slots 1000/1001)         | `persist.rs`             | On the board                     |
+| **I2C** (PB11/PB12)                 | SSD1306 OLED: the SIM's own verdict, written by the chip                             | `oled.rs`, `screen.rs`   | On the board                     |
+| **USB 2.0**                         | CDC serial link to the Pi; UF2 flashing                                              | `usb-bao1x`              | On the board                     |
+| **BIO** (4 × 700 MHz I/O cores)     | The real ISO 7816 SIM wire, so a modem can use it                                    | planned                  | Next                             |
+| **IRIS-ready package**              | Anyone can image the die and compare it with the RTL                                 | hardware property        | By design                        |
+
+---
+
+## The firmware in 60 seconds
+
+```
+ USB serial  ──►  shell process (baochip)          ──lend 1 page──►  sim-vault process  (= the SIM)
+ "sim apdu …"     console · `sim` command · OLED      (Xous IPC)        USIM files + APDUs
+                  never holds the key           ◄──reply in page──     Milenage on hardware AES
+                  draws the verdict on the OLED                         MAC + SQN checks, AUTS
+                                                                        TRNG → new key · keystore → RRAM
+```
+
+**Pure logic, hardware at the edges.** Every SIM file in `src/cmds/sim_cmd/` is plain Rust with no Xous dependency; only the vault process touches the TRNG, keystore and RRAM.
+
+| File                                                                                      | Job                                                                                                                                         |
+| ----------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------- |
+| [`milenage.rs`](src/cmds/sim_cmd/milenage.rs)                                             | 3GPP TS 35.206 Milenage: f1, f1\*, f2–f5, f5\*                                                                                              |
+| [`usim.rs`](src/cmds/sim_cmd/usim.rs)                                                     | SIM files (MF `3F00`, ICCID `2FE2`, IMSI `6F07`), SELECT / READ BINARY / AUTHENTICATE, constant-time MAC check, replay check, text protocol |
+| [`keys.rs`](src/cmds/sim_cmd/keys.rs)                                                     | Key fingerprint (KCV) and sealing a chip-made key for the operator                                                                          |
+| [`persist.rs`](src/cmds/sim_cmd/persist.rs)                                               | What survives power-off: never the plain key                                                                                                |
+| [`vault.rs`](src/cmds/sim_cmd/vault.rs) · [`vault_api.rs`](src/cmds/sim_cmd/vault_api.rs) | The vault's logic, and the one-page shell ↔ vault format                                                                                    |
+| [`sim-vault/main.rs`](src/bin/sim-vault/main.rs)                                          | The vault process on real hardware: TRNG, keystore, message loop                                                                            |
+| [`screen.rs`](src/cmds/sim_cmd/screen.rs) · [`sim_cmd.rs`](src/cmds/sim_cmd.rs)           | OLED text built only from the SIM's own reply                                                                                               |
+
+## Security: what the SIM checks, and how its key is kept
+
+<p align="center"><img src="docs/assets/security.png" alt="Security: every AUTHENTICATE runs Milenage on hardware AES, checks MAC-A in constant time and the sequence number for freshness; refuses with 98 62 or DC 0E plus AUTS; key lifecycle born, sealed, installed, proven, retired" width="100%"></p>
+
+| Check, in order | If it fails | The SIM replies | Its OLED says |
 |---|---|---|---|
-| 1 | **Detect** | The station reads the SIM: IMSI, key fingerprint, key origin | `SIM READY KEY 7d2ed9` |
-| 2 | **Issue key** | The chip makes its own key from its TRNG; the station receives only the sealed copy and checks the fingerprint | `NEW KEY 3f9a1c MADE IN CHIP` |
-| 3 | **Register** | The station writes the next subscriber number into the SIM (`…0002`, `…0003`) and adds it to the subscriber list with a label | `IMSI SET 0000000002` |
-| 4 | **Verify** | Acceptance test on the chip: a genuine login must pass; a fake base station, a replayed challenge and a wrong-key network must be refused. Each check plays step by step. | each verdict, then the chip's own count: `TESTED OK:1 BLOCKED:3` |
+| **Is this our network?** MAC-A recomputed on the AES engine, compared in constant time | Fake base station, or a network without the key | `98 62` | `FAKE NETWORK BLOCKED` |
+| **Is the challenge new?** SQN must be higher than the last accepted one | Recorded challenge played again | `DC 0E` + AUTS (resync token) | `REPLAY BLOCKED` |
+| Both pass | | `DB 08` RES + CK + IK, new SQN saved | `LOGIN OK` |
 
-- **The Subscribers tab** lists every SIM issued: label, IMSI, fingerprint, test result, the SIM's own counts. **No keys are stored**, only fingerprints; keys live in the SIM's RAM and the station's memory.
-- **The OLED text is written by the chip**, from what the chip itself just did. The station can't make the SIM claim it passed.
-- **Retire** wipes the key on the SIM (back to the public test key), ready for the next card.
-- **Connecting to a real private network:** a core such as Open5GS needs IMSI + K + OPc for each subscriber. The station holds all three after unsealing; loading them into the core is the next step. We don't export plain keys from the station.
+### Key lifecycle: born in the chip, never shown in the clear
 
-## What the demo shows
+| Step             | Command                          | What happens                                                      |
+| ---------------- | -------------------------------- | ----------------------------------------------------------------- |
+| 1. **Born**      | `sim provision`                  | TRNG → fresh 128-bit key, inside `sim-vault` only                 |
+| 2. **Sealed**    | → `PROV KI_FP 6a3244 SEALED 9F…` | Only `AES(transport key, Ki)` + fingerprint leave the chip        |
+| 3. **Installed** | bench                            | Network unseals, checks the fingerprint matches                   |
+| 4. **Proven**    | acceptance test                  | Login with the new key passes; the old key is refused             |
+| 5. **Kept**      | power-off                        | Key wrapped by the keystore in RRAM, with IMSI and replay counter |
+| 6. **Retired**   | `sim test-key`                   | Slots wiped; back to the public test key                          |
 
-```
- Laptop browser ──LAN──► Raspberry Pi 4B ──USB──► Dabao (Baochip-1x) = the SIM
-   dashboard               "device + private        key + Milenage inside the chip
-                            network's auth centre"
-                                                    OLED shows the SIM's own verdict
-```
-
-| Scenario | What happens | SIM's answer | On the SIM's OLED |
-|---|---|---|---|
-| **Read identity** | Phone reads the IMSI file `6F07` | `08 09 10 10 00 00 00 00 10` → IMSI 001010000000001 | |
-| **Log in** | Network sends RAND + AUTN; the SIM checks the network is genuine, then answers RES | `DB 08 <RES> 10 <CK> 10 <IK>` | `LOGIN OK` |
-| **Replay attack** | A recorded challenge is sent again | `DC 0E <AUTS>`: sync failure | `REPLAY BLOCKED` |
-| **Fake network** | MAC in AUTN is forged | `98 62`: authentication error | `FAKE NETWORK BLOCKED` |
-| **Wrong key** | An impostor network without the SIM's key | `98 62` | `FAKE NETWORK BLOCKED` |
-| **New key from chip** | The chip makes its own key; the network installs it from a sealed copy, then logs in with it | `PROV KI_FP <fp> SEALED <…>`, then `DB 08 …` | `NEW KEY made in chip` |
-
-**The secret key is never shown or sent in the clear.** The dashboard shows only its fingerprint (`7d2ed9` for the test key).
+The bench and dashboard only ever show the **fingerprint** (key check value: first 3 bytes of `AES(Ki, 0)`), which reveals no key bits.
 
 ---
 
-## Key lifecycle: born in the chip, never shown
+## Proof
 
-A private network needs to give each SIM a secret key and keep a copy in its authentication centre (the server that checks logins). Usually a SIM factory makes the keys and sends the operator an encrypted file. Open SIM lets **the SIM make its own key**:
+| Check                                                              | Result                                                           |
+| ------------------------------------------------------------------ | ---------------------------------------------------------------- |
+| **3GPP TS 35.208 Test Set 1** on the chip's hardware AES           | Exact: `DB08 A54211D5E3BA50BF 10 B40BA9A3…F8CB 10 F769BCD7…3441` |
+| **Independent core: Osmocom** `osmo-auc-gen` builds the challenges | 5/5 on the board, chip RES = Osmocom XRES (`e6a719007ee83a86`)   |
+| Demo scenarios on the board (`login.py all`)                       | 5/5                                                              |
+| Bench end to end: Detect → Issue → Register → Verify               | PASSED 4/4                                                       |
+| Power-off: same key + counter after RESET                          | Same, twice                                                      |
 
-```
- 1. BORN     sim provision    The chip's hardware random generator (TRNG) makes a fresh 128-bit key.
-                              It stays in the chip: saved only wrapped by the chip's own key.
- 2. SEALED   PROV KI_FP 1a2b3c SEALED 9F…   The key leaves only encrypted with the operator's
-                              transport key (AES), plus its fingerprint. Never in the clear.
- 3. INSTALLED                 The network unseals it, checks the fingerprint matches, and keeps it
-                              in its authentication centre.
- 4. PROVEN                    A login with the new key succeeds; the old key is now refused.
- 5. RETIRED  sim test-key     The saved copy is wiped and the SIM is blank again. Until then it
-                              survives power-off (key, IMSI and replay counter).
-```
-
-| Rule | How |
-|---|---|
-| The key is made where it's used | Hardware TRNG on the Baochip, not on a PC |
-| The plain key never crosses the wire | Only `AES(transport key, Ki)` leaves, one block, like a SIM factory's output file |
-| The fingerprint reveals nothing | It's a **key check value**: the first 3 bytes of `AES(Ki, 000…0)`, the way banks and hardware security modules identify keys. (The old `first 4 … last 4` hex showed 32 bits of the key.) |
-| A broken random generator is caught | An all-same output (e.g. all `00`) is refused: `ERR trng stuck` |
-
-Run it: dashboard **New key from chip**, or `python3 login.py provision` (and `testkey` to go back).
-
-The dashboard also shows **"Inside the SIM"**: the five steps of each authentication (challenge → unmask SQN → is this our network? → is the challenge new? → answer), with the step that stopped an attack marked in red.
-
----
-
-## How it works
-
-**On the chip** (`src/cmds/sim_cmd/`, Rust on the Xous OS):
-- `milenage.rs`: 3GPP TS 35.206 Milenage (f1, f1\*, f2–f5, f5\*), using the Baochip's **hardware AES**.
-- `keys.rs`: key check value (fingerprint) and sealing of a new key for the operator.
-- `persist.rs`: what the SIM keeps through power-off (two 32-byte keystore app slots: IMSI + replay counter, and the wrapped key).
-- `usim.rs`: a small USIM: read-only files (MF `3F00`, EF_ICCID `2FE2`, EF_IMSI `6F07`), APDUs SELECT `A4` / READ BINARY `B0` / AUTHENTICATE `88`, MAC check, SQN replay check, AUTS resync.
-- `sim_cmd.rs`: the shell side of the `sim` command: it forwards each line to the vault process and draws the verdict on the OLED (`oled.rs`, SSD1306 128×64 on I2C, PB11/PB12).
-- `src/bin/sim-vault/`: the vault, the SIM's own Xous process. `vault.rs` (its logic, host-tested), `vault_api.rs` (one lent page per command).
-- Build both into one `apps.uf2`: `bash tools/build-apps.sh` (Windows: `tools\build-apps.ps1`).
-- `sim_cmd.rs` also runs `sim provision`: 128 bits from the chip's hardware TRNG become the SIM's new key.
-
-**On the Pi** (`pi/`, Python):
-- `network.py` + `milenage.py`: the operator's authentication centre: builds challenges with a fresh SQN, checks RES, verifies resync tokens.
-- `sim_link.py`: the "phone": sends commands to the chip over USB serial.
-- `login.py`: the five scenarios (also a command-line tool).
-- `dashboard.py`: the web dashboard (Flask). Page in `templates/` (Jinja: `base.html`, `bench.html`, one partial per panel), styles and script in `static/css/bench.css` and `static/js/bench.js`.
-
-**Text protocol** (one line in, one line out):
-
-| Send | Reply |
-|---|---|
-| `sim info` | `IMSI 001010000000001 KI_FP 7d2ed9 SQN 000000000003 KEY test SAVED no VAULT 2 SHELL 1` (`KEY chip` after `sim provision`; `VAULT`/`SHELL` are the process IDs holding the key and running the console) |
-| `sim apdu <hex>` | `R <data> <SW>` or `R <SW>` (uppercase hex) |
-| `sim reset-sqn` | `OK` |
-| `sim provision` | `PROV KI_FP <6 hex> SEALED <32 hex>`: new key from the TRNG, sealed for the operator |
-| `sim test-key` | `OK`: back to the public test key, IMSI and counts |
-| `sim detect` | same as `sim info`; the SIM shows `SIM READY` on its screen |
-| `sim imsi <15 digits>` | `OK`: the station writes the subscriber number (saved with a chip-made key) |
-| `sim summary` | `S OK <n> MAC <n> REPLAY <n>`: the SIM's own counts since its current key |
-| `sim trace` | `T MAC OK\|BAD SQN_RX <hex>\|- SQN_HI <hex> RESULT ACCEPT\|FAKE\|REPLAY`: what the SIM itself checked in the last challenge. Verdicts and counters only, never XMAC, AK, CK or IK. The station's diagram shows these instead of guessing them. |
-| bad input | `ERR bad hex` |
-
----
-
-## Why the Baochip-1x
-
-A SIM's whole job is to guard one secret. On a commercial SIM you trust the vendor's word about the chip doing that. The Baochip-1x lets you check instead:
-
-| What a trustworthy SIM needs | Commercial SIM chip | Baochip-1x |
-|---|---|---|
-| Know what the hardware does | Secret design, under NDA | **Design published down to the RTL** (the chip's circuit source code) |
-| Check the chip you hold is that design | Not possible | Package built for **IRIS** infrared inspection of the silicon |
-| Know what software touches the key | Closed operating system and applet | **Xous**, an open Rust microkernel, plus this repo |
-| A real random source to make keys | Inside the black box | On-chip **TRNG**, readable by our code |
-| Fast, standard crypto | Inside the black box | On-chip **AES** engine |
-| Keep the key away from code that parses outside messages | Vendor's claim | **MMU** (memory protection) with one process per Xous server |
-| Speak the SIM wire's exact timing | Fixed hardware | **BIO**: four small I/O processors at 700 MHz, programmable |
-
-**Features we use today, and what's next**
-
-| Chip feature | Used for | Status |
-|---|---|---|
-| AES engine | Milenage (all 3GPP functions), key fingerprint, sealing new keys | ✅ on the board |
-| TRNG | Every new SIM key (`sim provision`) | ✅ code done, host-tested; on-board check pending |
-| Xous OS (Rust, MMU) | The SIM runs as a Rust app on an open microkernel | ✅ on the board |
-| I2C + OLED | The SIM's own verdict screen: the Pi can't fake what it says | ✅ on the board |
-| MMU key isolation | The SIM runs in its own Xous process (`sim-vault`): key, Milenage, new keys from the TRNG, saved slots. The shell only lends it a page per command and never holds the key; the vault accepts a single connection. `sim info` names both process IDs | ✅ code done, host-tested; on-board check pending |
-| ReRAM + keystore | Keep the key, IMSI and anti-replay counter through power-off; the key is stored only wrapped (AES key wrap under a key derived from the chip's root secret) | ✅ code done, host-tested; on-board check pending |
-| BIO | The real ISO 7816 SIM wire in place of USB | ⏭ stretch |
-
-The point isn't that this chip is unhackable. It's that **every layer a SIM depends on can be inspected**: no other SIM we know of runs on a chip like that.
-
----
-
-## Proof: official 3GPP test vectors
-
-Both implementations (chip Rust and Pi Python) reproduce **3GPP TS 35.208 Test Set 1** exactly:
-
-| | Value |
-|---|---|
-| K / OP | `465b5ce8b199b49faa5f0a2ee238a6bc` / `cdc202d5123e20f62b6d676ac72cb318` |
-| OPc | `cd63cb71954a9f4e48a5994e37a02baf` |
-| f1 (MAC-A) / f1\* (MAC-S) | `4a9ffac354dfafb3` / `01cfaf9ec4e871e9` |
-| f2 (RES) | `a54211d5e3ba50bf` |
-| f3 (CK) / f4 (IK) | `b40ba9a3c58b2a05bbf0d987b21bf8cb` / `f769bcd751044604127672711c6d3441` |
-| f5 (AK) / f5\* (AK\*) | `aa689c648370` / `451e8beca43b` |
-
-- **On the real chip** with its hardware AES, this challenge returns exactly `DB08 A54211D5E3BA50BF 10 B40BA9A3…F8CB 10 F769BCD7…3441`.
-- **Laptop tests:** `cd host-tests && cargo test`: 41/41 (the chip's own source files, compiled for the laptop), including the full key lifecycle and the station commands.
-- **Python tests:** `cd pi && uv run python -m unittest test_offline`: 61/61, including "Python AUTN = Rust AUTN", unsealing a chip-made key and the whole provisioning bench.
-- **Stress:** 10 rounds of login + replay + fake on the chip, all correct, 30 OLED updates.
-- **An independent network core agrees:** with challenges built by **Osmocom**'s `osmo-auc-gen` (libosmocore, the open-source mobile core behind OsmoHLR), the real chip passed **5/5**, and its answer matched Osmocom's expected answer exactly (RES `e6a719007ee83a86` = XRES). See [docs/integrations.md](docs/integrations.md).
-
-### What this means for 4G and 5G
-
-Open SIM speaks **the same authentication as 4G and 5G networks**: an independent network core (Osmocom) issued the challenges, and our chip's answers matched exactly. With the SIM contacts and the operator loading its key, a **private** 4G/5G network could accept it. That's our next step.
-
-| | Status |
-|---|---|
-| Same login maths as 4G/5G (Milenage, 3GPP TS 35.206) | ✅ proven: Test Set 1 and Osmocom |
-| A standard core accepts its answers | ✅ proven: chip RES = Osmocom XRES |
-| SIM contacts, so a phone or modem can talk to it (ISO 7816 via BIO) | ⏭ next step |
-| Full USIM file set a phone reads at start-up | ⏭ next step |
-| Operator loads IMSI + K + OPc into its core (e.g. Open5GS) | ⏭ next step (the station already holds them after unsealing) |
-| 5G subscriber-ID hiding (SUCI) | ⏭ optional for private networks |
-
-It will **not** work on public operators' networks: they accept only SIMs they issue, with their own keys.
-
-Where this leads (robotics, logistics, IoT, healthcare) and what each field still needs: [docs/applications.md](docs/applications.md).
+Same login maths as 4G and 5G networks (Milenage). Details: [docs/integrations.md](docs/integrations.md).
 
 ---
 
 ## Reproduce it
 
-**Step-by-step guide with checks and troubleshooting: [SETUP.md](SETUP.md).** Short version:
+**You need:** a Dabao board · a Raspberry Pi 4B (or any laptop) · an SSD1306 128×64 I2C OLED (optional) · 4 jumper wires · a USB cable.
 
-### 1. Build and flash the chip
-Follow [docs/dev.md](docs/dev.md) to set up Rust, the Xous toolchain and the Baochip VS Code extension, then:
-1. Baochip sidebar → **Build**.
-2. Hold **PROG** (button nearest USB) while plugging in → `BAOCHIP` drive appears.
-3. **First time:** copy `loader.uf2`, `xous.uf2` (from `https://ci.betrusted.io/latest-ci/baochip/dabao/`, matching xous-core rev `19bdc467` in `Cargo.toml`) and `apps.uf2`. **After that:** only `apps.uf2`.
-4. Start the app: type `boot` in the bootloader console, or press PROG.
+Full step-by-step guide with checks and fixes: **[SETUP.md](SETUP.md)**.
 
-Try it in the Monitor: `sim info`, `sim apdu 00A4000402 6F07`, `sim apdu 00B0000009`.
+**1 · Wire the OLED** (3.3 V only): `SCL → PB11`, `SDA → PB12`, `VCC → 3.3V`, `GND → GND`.
 
-### 2. Run the Pi side
+**2 · Build the firmware** (Rust + the Xous target, see [docs/dev.md](docs/dev.md)):
+
+```sh
+bash tools/build-apps.sh          # Windows: powershell -ExecutionPolicy Bypass -File tools\build-apps.ps1
 ```
-# on the Pi (Raspberry Pi OS, Python 3)
-cd pi
-python3 -m venv --system-site-packages .venv && .venv/bin/pip install flask   # pyserial + cryptography come from the OS
-python3 boot_chip.py          # board powers up in flashing mode; this sends `boot` once
-python3 login.py all          # command-line demo: 5/5 expected
-bash run_dashboard.sh         # dashboard on http://<pi-ip>:5000
-```
-Plug the Dabao into a **black (USB 2.0)** port. It appears as `/dev/ttyACM0`.
 
-### 3. Without a Pi
-Everything in `pi/` also runs on a laptop: `python login.py --port COM8 all` (Windows) or `--port /dev/cu.usbmodem…` (Mac).
+It builds **both** programs (`baochip` + `sim-vault`) into one `apps.uf2`.
+
+**3 · Flash:** press RESET (or hold PROG while plugging in) → the `BAOCHIP` drive appears → copy `apps.uf2` → type `boot` in the bootloader console.
+First time only: also copy `loader.uf2` + `xous.uf2` from [ci.betrusted.io/latest-ci/baochip/dabao](https://ci.betrusted.io/latest-ci/baochip/dabao/) matching xous-core rev `19bdc467`.
+
+**4 · Check the chip** in a serial monitor:
+
+```text
+sim info                  → IMSI 001010000000001 KI_FP 7d2ed9 SQN … KEY test … VAULT 9 SHELL 8
+sim apdu 00A4000402 6F07  → R 9000
+sim apdu 00B0000009       → R 080910100000000010 9000
+```
+
+**5 · Run the network + bench** (Pi or laptop, Python 3.11+, [uv](https://docs.astral.sh/uv/)):
+
+```sh
+cd pi && uv sync
+uv run python boot_chip.py        # sends `boot` once if the board is in bootloader mode
+uv run python login.py all        # 5 scenarios → 5/5
+bash run_dashboard.sh             # bench on http://<pi-ip>:5000
+```
+
+On a laptop add `--port COM8` (Windows) or `--port /dev/cu.usbmodem…` (Mac). On the Pi use a black USB 2.0 port.
 
 ---
+
+## Usage
+
+<details open>
+<summary><b>On the chip</b>: the <code>sim</code> command (one line in, one line out)</summary>
+
+| Send                             | Reply                                                                               |
+| -------------------------------- | ----------------------------------------------------------------------------------- |
+| `sim info`                       | `IMSI … KI_FP <fp> SQN … KEY test\|chip SAVED … VAULT <pid> SHELL <pid>`            |
+| `sim apdu <hex>`                 | `R [data] <SW>`, e.g. `R DB08… 9000`, `R 9862`, `R DC0E…`                           |
+| `sim provision`                  | `PROV KI_FP <fp> SEALED <32 hex>`: new key from the TRNG                            |
+| `sim imsi <15 digits>`           | `OK`: write the subscriber number                                                   |
+| `sim summary`                    | `S OK <n> MAC <n> REPLAY <n>`: the SIM's own counts                                 |
+| `sim trace`                      | `T MAC OK\|BAD … RESULT ACCEPT\|FAKE\|REPLAY`: what the SIM checked (verdicts only) |
+| `sim detect` · `sim screen`      | Show `SIM READY` · read back the OLED text                                          |
+| `sim reset-sqn` · `sim test-key` | Reset the replay counter · retire the key                                           |
+
+</details>
+
+<details>
+<summary><b>On the Pi</b>: scenarios, Osmocom and the API</summary>
+
+```sh
+uv run python login.py identity|login|replay|fake|wrongkey|all    # one scenario or all five
+uv run python login.py provision                                  # chip makes a key, network installs it, logs in
+uv run python login.py --network osmocom all                      # challenges from Osmocom's osmo-auc-gen
+curl http://<pi>:5000/api/v1/sim                                  # read-only JSON: identity + fingerprint
+curl http://<pi>:5000/api/v1/subscribers                          # issued SIMs, fingerprints only
+```
+
+</details>
+
+---
+
+## Repository
+
+```
+src/
+  cmds/sim_cmd/        the SIM's pure logic: milenage, usim, keys, persist, vault, screen
+  cmds/sim_cmd.rs      `sim` command (shell side) + OLED verdict
+  cmds/oled.rs         SSD1306 driver over I2C
+  bin/sim-vault/       the vault: the SIM in its own Xous process
+pi/                    network, phone link, bench, dashboard (Python, uv)
+tools/                 build-apps.sh / .ps1, Pi helpers
+docs/                  firmware reference, setup, glossary, applications, integrations
+```
 
 ## Honest limits
 
-- **Developer-mode board.** At boot the key is the **public 3GPP test value**. `sim provision` replaces it with a key the chip makes itself.
-- **Demo transport key.** The key that seals a new SIM key (`OpenSIM-demo-KT1`) is public in this repo, so here it protects nothing. A real operator would load its own transport key into the chip's key store, or use a key exchange.
-- **Saved in app slots, not hardware key slots.** The key survives power-off in two of the keystore's application slots in RRAM, wrapped by the chip. On a developer-mode board the chip's root secret is not locked down, so this protects less than on a sealed chip. One-way counters are never written. Session counts (accepted, refused) start again at 0 after power-off.
-- **One board.** Every "new SIM" on the bench is the same Dabao, retired and issued again.
-- **Two processes, one CPU.** The key is in its own process, kept apart by the MMU. That protects it from the other software on the chip; it does not protect against physical attacks on the chip, and the kernel can still see every process.
-- **USB, not the SIM wire.** The Pi talks to the SIM over USB serial with the **same APDUs** a phone sends over the ISO 7816 contacts. Driving the real SIM wire with the chip's BIO pin-processors is the next step.
-- **The demo network knows the key.** Like a real operator's authentication centre, the Pi holds a copy of K to build challenges. In real life that copy lives in the operator's data centre, not in the phone.
-- **USB console pacing.** The Xous USB console at this revision freezes if long lines arrive in one burst, so `sim_link.py` sends one character every 2 ms.
+- **USB, not the SIM wire yet.** Same APDUs a phone sends, over USB serial. Driving ISO 7816 contacts with BIO is the next step, so it doesn't sit in a phone today.
+- **Developer-mode board.** The root secret isn't locked down, so the wrapped key is less protected than on a sealed chip. The demo transport key is public in this repo.
+- **One CPU.** The MMU separates the key from other software, not from physical attacks or the kernel.
+- **Private networks only.** Public operators accept only SIMs they issue.
 
----
+## Safety (we have one board)
 
-## Repository layout
+Never update boot1; never run `lockdown`, `ifr`, `boardtype` or `altboot`; never write RRCAR, the IFR or one-way counters; never unplug while flashing; **3.3 V only** on the pins. Pace input to the Xous console (~2 ms per character; `pi/sim_link.py` does this).
 
-```
-src/                 chip app (Rust, Xous)
-  cmds/sim_cmd/      milenage.rs, usim.rs: the SIM
-  cmds/sim_cmd.rs    `sim` command + OLED verdict
-  cmds/trng_cmd/     simkey.rs: `trng key`
-  cmds/oled.rs, say.rs   SSD1306 screen driver, `say <text>`
-host-tests/          laptop tests for the chip's pure modules (cargo test)
-pi/                  network, phone link, scenarios, dashboard (Python)
-docs/                opensim.md (premise), glossary.md (terms), video.md (script), applications.md (fields + gaps), integrations.md (Osmocom, API), dev.md (board workflow), NEXT-STEPS.md (plan)
-tools/               find-pi.ps1, pi-add-key.ps1, pi-sync.ps1 (Windows helpers for the Pi)
-SETUP.md             full setup: laptop, OLED, flashing, Pi, demo, troubleshooting
-CLAUDE.md            instructions for Claude Code (safety rules!)
-PROGRESS.md          where the project stands
-```
+## Credits
 
-## Safety (one board only)
-Never update boot1; never run `lockdown`, `ifr`, `boardtype` or `altboot`; never write RRCAR, the IFR or one-way counters; never unplug while flashing; no 5 V on the Dabao's pins (3.3 V only).
-
-## Prior art and credits
-- [onomondo-uicc](https://github.com/onomondo/onomondo-uicc): open-source SIM (UICC) implementation
-- [SIMtrace2](https://osmocom.org/projects/simtrace2): Osmocom SIM-card protocol tracer
-- esp32-euicc: eUICC experiments on the ESP32
-- [Xous](https://github.com/betrusted-io/xous-core) and the Baochip-1x by bunnie / CrossBar
-- 3GPP TS 35.206 (Milenage), TS 35.207 / 35.208 (test data), TS 31.102 (USIM), TS 33.102 (3G security)
+Built for the **CrossBar Dabao Open Hardware hackathon**, on the [Baochip-1x](https://github.com/betrusted-io/xous-core/blob/main/README-baochip.md) and [Xous](https://github.com/betrusted-io/xous-core) by bunnie and the betrusted team. Prior art: [onomondo-uicc](https://github.com/onomondo/onomondo-uicc), [SIMtrace2](https://osmocom.org/projects/simtrace2), esp32-euicc. Specs: 3GPP TS 35.206 / 35.207 / 35.208 (Milenage), TS 31.102 (USIM), TS 33.102 (3G security).
