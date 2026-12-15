@@ -6,7 +6,7 @@
 
 ---
 
-## 0. Where we are
+## 0. Status on 13 Dec
 - ✅ Laptop builds and flashes. App: `D:\Dabao\open-sim-app`.
   - Bootloader port: **COM7**, drive **F:\\**.
   - Run-mode port: **COM8**.
@@ -14,7 +14,7 @@
 - ✅ Daily loop:
   1. Edit the code.
   2. Press **RESET** (the button farthest from USB).
-  3. Baochip sidebar → **Build / Flash / Monitor**.
+  3. Baochip sidebar > **Build / Flash / Monitor**.
 - ⚠️ Keep the xous-core version at `19bdc467` in `Cargo.toml`. It must match the kernel on the board.
 
 **Parts we have:**
@@ -32,7 +32,7 @@
 
 **One-time setup on the laptop (Windows Internet Connection Sharing):**
 1. Plug the cable into the laptop's LAN port and the Pi's LAN port.
-2. Press **Win + R** → `ncpa.cpl` → right-click **Wi-Fi** → **Properties** → **Sharing**.
+2. Press **Win + R**, type `ncpa.cpl`, then right-click **Wi-Fi** > **Properties** > **Sharing**.
 3. Tick **"Allow other network users to connect through this computer's Internet connection"** and choose **Ethernet**. Click OK. This may need admin rights.
 4. Unplug the cable and plug it back in. The Pi gets a `192.168.137.x` address, with internet.
 5. On the Pi, check the internet: `ping -c 3 8.8.8.8`.
@@ -45,14 +45,14 @@ Go **one step at a time**: after each step, ask the user for the result before m
 
 | # | Do this | Command (run on the laptop unless it says Pi) | OK if… |
 |---|---|---|---|
-| 1 | Is the Pi on? | Look for the green LED blinking and the red LED on | LEDs are on |
+| 1 | Check the Pi is on | Look for the green LED blinking and the red LED on | LEDs are on |
 | 2 | Find the Pi on the network | `ping raspberrypi.local` | Replies come back. If not, run `arp -a` on the laptop, look for a `192.168.137.x` address, then `ping <ip>` |
 | 3 | Log in | `ssh <user>@raspberrypi.local` (ask the user for the username/hostname set at install; the user types the password themselves) | A `$` prompt on the Pi |
 | 4 | Check the Pi OS | **Pi:** `cat /etc/os-release; uname -m; python3 --version` | Raspberry Pi OS, `aarch64`, Python 3.x |
 | 5 | Install the basics | **Pi:** `sudo apt update && sudo apt install -y python3-serial python3-flask python3-cryptography` (ask before running) | Finishes without errors |
 | 6 | Plug the Dabao into a Pi USB port (run mode, no button) | **Pi:** `ls /dev/ttyACM*` | `/dev/ttyACM0` appears |
 | 7 | Permission to use the port | **Pi:** `sudo usermod -aG dialout $USER`, then log out and back in | `groups` shows `dialout` |
-| 8 | **First win:** the Pi talks to the chip | **Pi:** `python3 -c "import serial,time;s=serial.Serial('/dev/ttyACM0',115200,timeout=2);s.write(b'trng key\r\n');time.sleep(1);print(s.read(2000).decode(errors='ignore'))"` | Prints `Ki (demo only): …` |
+| 8 | **First link test:** the Pi talks to the chip | **Pi:** `python3 -c "import serial,time;s=serial.Serial('/dev/ttyACM0',115200,timeout=2);s.write(b'trng key\r\n');time.sleep(1);print(s.read(2000).decode(errors='ignore'))"` | Prints `Ki (demo only): …` |
 | 9 | Screen test | Use the repo's screen code (Phase A) to show "Hello Open SIM" | Text appears on the screen |
 
 **Notes:**
@@ -76,12 +76,12 @@ Repo: https://github.com/adimail/open-sim (private; it should already be cloned 
      - How to draw text on it
    - **GUI / dashboard code:** framework (Tkinter, Flask, web), how it talks to the board (serial port, commands), what it expects back.
    - **Any Pi scripts**, any chip code (Rust), and anything about Milenage, APDUs or SIM files.
-3. **Write `REPO-REVIEW.md`** with a table: *file → what it does → keep / change / drop for our plan*.
+3. **Write `REPO-REVIEW.md`** with a table of each file, what it does, and whether to keep, change or drop it for our plan.
 4. Adjust Phases B–F below to **reuse** what exists rather than rewrite it, and tell the user what changed.
 
 ---
 
-## The demo we're building (keep this in mind)
+## The planned demo
 
 ```
  [Laptop browser] ──LAN───► [Raspberry Pi] ──USB cable──► [Dabao = the SIM]
@@ -92,16 +92,16 @@ Repo: https://github.com/adimail/open-sim (private; it should already be cloned 
 - **The Pi** plays the phone and the mobile network. It sends a challenge (RAND + AUTN).
 - **The Dabao** checks the network is genuine and answers (RES). **The secret key never leaves the chip.**
 - **Attack buttons:**
-  - **Fake network** (wrong MAC) → SIM refuses ❌
-  - **Replay** (old SQN) → SIM refuses ❌
-  - **Wrong key** → network rejects ❌
+  - **Fake network** (wrong MAC): the SIM refuses ❌
+  - **Replay** (old SQN): the SIM refuses ❌
+  - **Wrong key**: the network rejects ❌
 - **Main link = USB cable from the Pi to the Dabao**, which shows up on the Pi as `/dev/ttyACM0`. **No jumper wires are needed for the main demo.**
 - Powering the Dabao from the Pi's **USB port is fine**. The "no 5 V" rule is about the Dabao's **pins**.
 - **Jumper wires** are only for the bonus Phase F (the real ISO 7816 SIM wire).
 
 ---
 
-## Phase B: SIM inside the chip (Dabao, Rust): Sun night → Mon morning
+## Phase B: SIM inside the chip (Dabao, Rust): Sun night to Mon morning
 Add a new console command **`sim`** in the app (`src/cmds/sim_cmd.rs`, registered in `src/cmds.rs` the same way as `trng`).
 
 Put all logic in **pure Rust files with no Xous dependencies**, like `simkey.rs`, so it's tested on the laptop with `cargo test` in `D:\Dabao\host-tests` **before** flashing.
@@ -112,7 +112,7 @@ Put all logic in **pure Rust files with no Xous dependencies**, like `simkey.rs`
 |---|---|
 | `sim info` | `IMSI 001010000000001 KI_FP <first4>…<last4> SQN <12 hex>` |
 | `sim apdu <hex>` | `R <response hex incl. status word>`, e.g. `R 9000` |
-| `sim admin` | `ADM CHALLENGE <hex>`, then `sim admin <MAC_KT(challenge, command)>` → `OK`; unlocks that one command (imsi, provision or test-key). `sim reset-sqn` was removed |
+| `sim admin` | `ADM CHALLENGE <hex>`, then `sim admin <MAC_KT(challenge, command)>` replies `OK`; unlocks that one command (imsi, provision or test-key). `sim reset-sqn` was removed |
 
 **Rules:**
 - Output must be **exactly one line** starting with `R ` or `OK`, so the Pi can parse it.
@@ -172,13 +172,13 @@ f5*  451e8beca43b       (AK*)
 
 ### B6. Keys for the demo
 - Start with the **3GPP Test Set 1 K/OP** above, so we can check against the spec.
-- Later, add `sim provision`: a new Ki from the TRNG, **kept in RAM only**. Print **only the fingerprint**. Share the Ki with the Pi **once**, over the cable, for the demo, and say so honestly in the video.
-- SQN lives **in RAM**: it resets on reboot, which is fine for a demo.
+- Later, add `sim provision`: a new Ki from the TRNG, **kept in RAM only**. Print **only the fingerprint**. Share the Ki with the Pi **once**, over the cable, for the demo, and state this in the video.
+- SQN is kept **in RAM**: it resets on reboot, which is fine for a demo.
 - ❌ **Do NOT** use one-way counters or write ReRAM/keystore for this. That's out of scope and risky with one board.
 - **Superseded (15 Dec):** the SIM now survives power-off in **2 keystore app slots** (`persist.rs`, slots 1000/1001), the key stored only wrapped. Checked against xous-core `19bdc467` before flashing: they sit in the keystore's Application range (384–1920, reserved for user apps), and the keystore refuses any other index, so boot keys, IFR and counters stay unreachable. Proven on the board. One-way counters are still **never** used.
 
 ### B7. Testing Phase B
-1. **Host:** `cargo test`. All Milenage test-set values must match, plus tests for: SELECT/READ, wrong MAC → `9862`, replay → `DC…`, good → `DB…`.
+1. **Host:** `cargo test`. All Milenage test-set values must match, plus tests for: SELECT/READ, wrong MAC gives `9862`, replay gives `DC…`, a good challenge gives `DB…`.
 2. **Chip:** flash, then in the Monitor run:
    ```
    sim info
@@ -208,9 +208,9 @@ pip install pyserial cryptography flask
    3. Compare the SIM's RES with the expected RES.
    4. Print ✅/❌.
 4. **Attacks:**
-   - **fake** = flip one bit of MAC-A → expect `9862`
-   - **replay** = resend the last challenge → expect `DC` (sync failure)
-   - **wrongkey** = the network uses a different K → RES mismatch → ❌
+   - **fake**: flip one bit of MAC-A, expect `9862`
+   - **replay**: resend the last challenge, expect `DC` (sync failure)
+   - **wrongkey**: the network uses a different K, so RES does not match ❌
 
 **Before the Pi:** write and test all of this on the laptop first, against **COM8**. The same code works on the Pi with `/dev/ttyACM0`.
 
@@ -231,15 +231,15 @@ pip install pyserial cryptography flask
 
 ## Phase E: submission: Tue (start by 12:00 IST)
 1. **3–4 minute video:**
-   1. The problem (SIMs are black boxes)
+   1. The problem (nobody outside the vendor can inspect a SIM)
    2. The open chip
    3. The live login
    4. The 3 attacks blocked
-   5. "Open, inspect it yourself"
+   5. Everything is open to inspection
 2. **README:**
    - Architecture diagram and how to reproduce
    - Test-vector proof
-   - Honest limits: developer-mode board, keys in RAM, USB instead of the real SIM wire
+   - Limitations: developer-mode board, keys in RAM, USB instead of the real SIM wire
    - Credits/prior art: onomondo-uicc, SIMtrace2, esp32-euicc
 3. Make sure the repo builds from a clean clone.
 
@@ -248,7 +248,7 @@ pip install pyserial cryptography flask
 ## Phase F (BONUS, only if C–E are done): the real SIM wire with jumper wires
 - ISO 7816: the Pi gives **CLK** (GPIO4 GPCLK0), **RST** (a GPIO) and **I/O** (UART TX/RX on one wire with a 10 kΩ pull-up to 3.3 V); a 1 kΩ resistor on TX.
 - Connect **GND to GND**, with **3.3 V only**. **Never** connect the Pi's 5 V to the Dabao's pins.
-- The Dabao side needs BIO code (BIO is the chip's pin coprocessor). This is hard: skip it if there's no time. The USB demo alone is a complete project.
+- The Dabao side needs BIO code (BIO is the chip's pin coprocessor). This is difficult: skip it if there is no time. The USB demo is a complete project without it.
 
 ---
 
