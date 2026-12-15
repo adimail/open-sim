@@ -30,8 +30,8 @@
       radial-gradient(circle var(--r2) at var(--l2), transparent calc(100% - 1px), #000 100%);
     -webkit-mask-composite: source-in, source-in; mask-composite: intersect;
   }
-  /* the lens positions live on the section, set every frame by Lens.tsx */
-  #look-inside { --l0: 60% 50%; --l1: 60% 50%; --l2: 60% 50%; --r0: 160px; --r1: 70px; --r2: 40px; }
+  /* the lens positions live on the seal, set every frame by Lens.tsx */
+  .ln-seal { --l0: 60% 50%; --l1: 60% 50%; --l2: 60% 50%; --r0: 160px; --r1: 70px; --r2: 40px; }
 
   /* ---------- OLED ---------- */
   .oled { padding: 10px; background: #050505; border: 1px solid rgba(242, 241, 238, 0.14); }

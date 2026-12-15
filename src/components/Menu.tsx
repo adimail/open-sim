@@ -17,19 +17,23 @@ export function Menu({ open, onClose, items, current, page }: {
   const root = useRef<HTMLDivElement>(null)
   const tl = useRef<gsap.core.Timeline | null>(null)
   const first = useRef<HTMLButtonElement>(null)
+  const ctx = useRef<gsap.Context | null>(null)
 
+  // the timeline is built the first time the menu opens, not at load: its rows' styles are read
+  // back to tween from, and nobody should pay for that while the page is starting up
   useLayoutEffect(() => {
-    const ctx = gsap.context(() => {
-      gsap.set(root.current, { autoAlpha: 0 })
+    tl.current = null
+    ctx.current = gsap.context(() => { gsap.set(root.current, { autoAlpha: 0 }) }, root)
+    return () => { ctx.current?.revert(); ctx.current = null }
+  }, [items])
+
+  useEffect(() => {
+    if (open && !tl.current) ctx.current?.add(() => {
       tl.current = gsap.timeline({ paused: true })
         .to(root.current, { autoAlpha: 1, duration: reducedMotion ? 0.01 : 0.45, ease: 'power2.out' })
         .from('.mn-row', { yPercent: 70, opacity: 0, duration: reducedMotion ? 0.01 : 0.6, ease: 'expo.out', stagger: 0.035 }, 0.1)
         .from('.mn-foot', { opacity: 0, duration: 0.4 }, 0.35)
-    }, root)
-    return () => ctx.revert()
-  }, [items])
-
-  useEffect(() => {
+    })
     const t = tl.current
     if (!t) return
     if (open) {

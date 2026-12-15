@@ -9,8 +9,18 @@ import { asset } from '../lib/paths'
 
 /** Marbled ink: turbulence banded into black, grey, red and paper, drifting slowly. */
 function Marble({ id }: { id: string }) {
+  // the drift re-renders a full-card turbulence filter every frame: only while it can be seen
+  const svg = useRef<SVGSVGElement>(null)
+  useEffect(() => {
+    const el = svg.current
+    if (!el || reducedMotion) return
+    el.pauseAnimations()
+    const io = new IntersectionObserver(([e]) => { if (e.isIntersecting) el.unpauseAnimations(); else el.pauseAnimations() })
+    io.observe(el)
+    return () => io.disconnect()
+  }, [])
   return (
-    <svg className="absolute inset-0 w-full h-full" preserveAspectRatio="none" aria-hidden="true">
+    <svg ref={svg} className="absolute inset-0 w-full h-full" preserveAspectRatio="none" aria-hidden="true">
       <filter id={id} x="0" y="0" width="100%" height="100%">
         <feTurbulence type="fractalNoise" baseFrequency="0.006 0.011" numOctaves="3" seed="4">
           {!reducedMotion && <animate attributeName="baseFrequency" dur="26s" values="0.006 0.011;0.009 0.006;0.006 0.011" repeatCount="indefinite" />}

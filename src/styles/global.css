@@ -57,6 +57,7 @@
   --pad: clamp(18px, 3.2vw, 48px);
   --ease: cubic-bezier(0.22, 1, 0.36, 1);
   --noise: none; /* set at start-up by lib/noise.ts */
+  --grain: none;
 }
 
 @layer base {
@@ -137,7 +138,7 @@
   /* the layer only shifts by ~7% of itself, so 12% overscan is enough: a quarter of the old area */
   .grain {
     position: fixed; inset: -12%; z-index: 90; pointer-events: none; opacity: 0.16;
-    background-image: var(--noise); background-size: 180px; mix-blend-mode: multiply;
+    background-image: var(--grain); background-size: 180px;
     animation: grain 0.9s steps(6) infinite; will-change: transform;
   }
   /* phones: a still grain; a full-screen blended layer that moves is what they pay for most */

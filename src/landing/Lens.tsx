@@ -35,6 +35,7 @@ export function Lens() {
   const root = useRef<HTMLElement>(null);
   const ring = useRef<HTMLDivElement>(null);
   const readout = useRef<HTMLSpanElement>(null);
+  const seal = useRef<HTMLDivElement>(null);
   const open = useRef(0);
 
   useEffect(() => {
@@ -48,6 +49,10 @@ export function Lens() {
       { x: 0, y: 0 },
     ];
     const tgt = { x: 0, y: 0 };
+    // last values written, so a still lens writes nothing
+    let lastPos = "",
+      lastR = -1,
+      lastText = "";
     const place = () => {
       const r = el.getBoundingClientRect();
       tgt.x = r.width * 0.62;
@@ -82,20 +87,38 @@ export function Lens() {
       const base = Math.min(innerWidth, innerHeight);
       const r0 =
         base * 0.2 + open.current * Math.hypot(innerWidth, innerHeight) * 1.1;
-      const s = el.style;
-      s.setProperty("--l0", `${lens[0].x}px ${lens[0].y}px`);
-      s.setProperty("--l1", `${lens[1].x}px ${lens[1].y}px`);
-      s.setProperty("--l2", `${lens[2].x}px ${lens[2].y}px`);
-      s.setProperty("--r0", `${r0}px`);
-      s.setProperty("--r1", `${base * 0.09 * (1 - open.current)}px`);
-      s.setProperty("--r2", `${base * 0.05 * (1 - open.current)}px`);
-      if (ring.current) {
-        ring.current.style.transform = `translate3d(${lens[0].x}px, ${lens[0].y}px, 0) translate(-50%, -50%)`;
-        ring.current.style.width = ring.current.style.height = `${r0 * 2}px`;
-        ring.current.style.opacity = String(1 - Math.min(1, open.current * 4));
+      // the variables go on the seal, the one element that reads them: set on the section, they
+      // would restyle everything inside it every frame
+      const s = seal.current?.style;
+      const pos = lens
+        .map((l) => `${l.x.toFixed(1)}px ${l.y.toFixed(1)}px`)
+        .join("|");
+      const r = Math.round(r0 * 2) / 2;
+      if (s && (pos !== lastPos || r !== lastR)) {
+        const [p0, p1, p2] = pos.split("|");
+        s.setProperty("--l0", p0);
+        s.setProperty("--l1", p1);
+        s.setProperty("--l2", p2);
+        s.setProperty("--r0", `${r}px`);
+        s.setProperty("--r1", `${base * 0.09 * (1 - open.current)}px`);
+        s.setProperty("--r2", `${base * 0.05 * (1 - open.current)}px`);
+        if (ring.current) {
+          ring.current.style.transform = `translate3d(${lens[0].x}px, ${lens[0].y}px, 0) translate(-50%, -50%)`;
+          if (r !== lastR) {
+            ring.current.style.width = ring.current.style.height = `${r * 2}px`;
+            ring.current.style.opacity = String(
+              1 - Math.min(1, open.current * 4),
+            );
+          }
+        }
+        lastPos = pos;
+        lastR = r;
       }
-      if (readout.current)
-        readout.current.textContent = `X ${String(Math.round(lens[0].x)).padStart(4, "0")} · Y ${String(Math.round(lens[0].y)).padStart(4, "0")} · MAG 40×`;
+      const text = `X ${String(Math.round(lens[0].x)).padStart(4, "0")} · Y ${String(Math.round(lens[0].y)).padStart(4, "0")} · MAG 40×`;
+      if (readout.current && text !== lastText) {
+        readout.current.textContent = text;
+        lastText = text;
+      }
       raf = requestAnimationFrame(tick);
     };
     const io = new IntersectionObserver(([e]) => {
@@ -234,7 +257,7 @@ export function Lens() {
         </div>
 
         {/* ---------- the seal ---------- */}
-        <div className="ln-seal absolute inset-0 bg-ink grit">
+        <div ref={seal} className="ln-seal absolute inset-0 bg-ink grit">
           <div
             className="absolute inset-0"
             style={{

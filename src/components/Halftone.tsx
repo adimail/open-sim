@@ -22,13 +22,16 @@ export function Halftone({ src, ctl, cell = 9, invert = false, color = '#0e0e0e'
     const g = c.getContext('2d')!
     let dots: { x: number; y: number; r: number; row: number; sx: number; sy: number; k: number }[] = []
     let rowOff: number[] = []
-    let w = 0, h = 0, dpr = 1, raf = 0, on = false, dead = false, lastRoll = 0
+    let w = 0, h = 0, dpr = 1, raf = 0, on = false, dead = false, lastRoll = 0, stale = true
+    // what the last frame drew, so a still picture isn't redrawn every frame
+    let drawn = ''
     let img: HTMLImageElement | null = null
     const mouse = { x: -9999, y: -9999, tx: -9999, ty: -9999 }
     const rnd = seeded(7)
 
     const build = () => {
       if (!img) return
+      stale = false; drawn = ''
       dpr = Math.min(2, window.devicePixelRatio || 1)
       w = c.clientWidth; h = c.clientHeight
       if (!w || !h) return
@@ -63,6 +66,7 @@ export function Halftone({ src, ctl, cell = 9, invert = false, color = '#0e0e0e'
     const draw = (now: number) => {
       raf = 0
       if (!on || dead) return
+      if (stale) build()
       const { appear, glitch, swell } = ctl.current
       // re-roll which rows slip, about eight times a second
       if (glitch > 0 && now - lastRoll > 120) {
@@ -73,6 +77,9 @@ export function Halftone({ src, ctl, cell = 9, invert = false, color = '#0e0e0e'
         }
       }
       mouse.x += (mouse.tx - mouse.x) * 0.2; mouse.y += (mouse.ty - mouse.y) * 0.2
+      const key = `${appear}|${glitch}|${swell}|${lastRoll}|${mouse.x.toFixed(1)}|${mouse.y.toFixed(1)}|${w}|${h}`
+      if (key === drawn) { raf = requestAnimationFrame(draw); return }
+      drawn = key
       g.setTransform(dpr, 0, 0, dpr, 0, 0)
       g.clearRect(0, 0, w, h)
       g.fillStyle = color
@@ -100,14 +107,15 @@ export function Halftone({ src, ctl, cell = 9, invert = false, color = '#0e0e0e'
     }
 
     const kick = () => { if (on && !raf) raf = requestAnimationFrame(draw) }
-    const io = new IntersectionObserver(([e]) => { on = e.isIntersecting; kick() })
+    // builds wait until the canvas is near the screen: no work at load for a picture far below
+    const io = new IntersectionObserver(([e]) => { on = e.isIntersecting; kick() }, { rootMargin: '50% 0px' })
     io.observe(c)
-    const ro = new ResizeObserver(() => { build(); kick() })
+    const ro = new ResizeObserver(() => { stale = true; kick() })
     ro.observe(c)
     // fingers scroll, they don't hover: a touch would leave the effect stuck where it landed
     const move = (e: PointerEvent) => { if (e.pointerType === 'touch') return; const r = c.getBoundingClientRect(); mouse.tx = e.clientX - r.left; mouse.ty = e.clientY - r.top; if (mouse.x < -999) { mouse.x = mouse.tx; mouse.y = mouse.ty } }
     if (repel) window.addEventListener('pointermove', move)
-    loadImage(src).then(im => { img = im; build(); kick() })
+    loadImage(src).then(im => { img = im; stale = true; kick() })
     return () => { dead = true; cancelAnimationFrame(raf); io.disconnect(); ro.disconnect(); window.removeEventListener('pointermove', move) }
   }, [src, cell, invert, color, repel, fit, ctl])
 

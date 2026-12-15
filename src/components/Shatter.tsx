@@ -12,7 +12,7 @@ export function Shatter({ text, ctl, font = '800 1px "Big Shoulders Stencil Disp
   useEffect(() => {
     const c = cv.current!
     const g = c.getContext('2d')!
-    let w = 0, h = 0, dpr = 1, raf = 0, on = false, last = -1
+    let w = 0, h = 0, dpr = 1, raf = 0, on = false, last = -1, stale = true
     let n = 0
     let X = new Float32Array(0), Y = new Float32Array(0), SX = new Float32Array(0), SY = new Float32Array(0), K = new Float32Array(0), R = new Float32Array(0)
     let img: ImageData | null = null, buf: Uint32Array | null = null
@@ -20,6 +20,7 @@ export function Shatter({ text, ctl, font = '800 1px "Big Shoulders Stencil Disp
     const px = (255 << 24) | ((hex & 255) << 16) | (((hex >> 8) & 255) << 8) | (hex >> 16)
 
     const build = () => {
+      stale = false
       dpr = Math.min(2, window.devicePixelRatio || 1)
       w = c.clientWidth; h = c.clientHeight
       if (!w || !h) return
@@ -64,7 +65,9 @@ export function Shatter({ text, ctl, font = '800 1px "Big Shoulders Stencil Disp
 
     const draw = () => {
       raf = 0
-      if (!on || !img || !buf) return
+      if (!on) return
+      if (stale) build()
+      if (!img || !buf) return
       const p = ctl.current.p
       if (p !== last) {
         last = p
@@ -83,11 +86,14 @@ export function Shatter({ text, ctl, font = '800 1px "Big Shoulders Stencil Disp
       }
       raf = requestAnimationFrame(draw)
     }
-    const io = new IntersectionObserver(([e]) => { on = e.isIntersecting; if (on && !raf) raf = requestAnimationFrame(draw) })
+    // the word is read off a full-size canvas, so it is built only when it's about to be seen
+    // (and again if its size or font changes), never at load
+    const kick = () => { if (on && !raf) raf = requestAnimationFrame(draw) }
+    const io = new IntersectionObserver(([e]) => { on = e.isIntersecting; kick() }, { rootMargin: '50% 0px' })
     io.observe(c)
-    const ro = new ResizeObserver(() => { build() })
+    const ro = new ResizeObserver(() => { stale = true; kick() })
     ro.observe(c)
-    document.fonts.ready.then(build)
+    document.fonts.ready.then(() => { stale = true; kick() })
     return () => { cancelAnimationFrame(raf); io.disconnect(); ro.disconnect() }
   }, [text, font, color, ctl, fill])
   return <canvas ref={cv} className={className} aria-hidden="true" />

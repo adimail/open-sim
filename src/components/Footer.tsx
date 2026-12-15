@@ -46,12 +46,14 @@ function Stag() {
       dpr = 1,
       raf = 0,
       on = false,
-      prog = reducedMotion ? 1 : 0;
+      prog = reducedMotion ? 1 : 0,
+      stale = true;
     let mark: HTMLImageElement | null = null;
     const mouse = { x: -9999, y: -9999 };
 
     const build = () => {
       if (!mark) return;
+      stale = false;
       dpr = Math.min(2, window.devicePixelRatio || 1);
       w = el.clientWidth;
       h = el.clientHeight;
@@ -101,7 +103,9 @@ function Stag() {
 
     const tick = () => {
       raf = 0;
-      if (!on || !img || !buf) return;
+      if (!on) return;
+      if (stale) build();
+      if (!img || !buf) return;
       buf.fill(0);
       const W = c.width,
         H = c.height,
@@ -151,10 +155,14 @@ function Stag() {
         if (!reducedMotion) prog = s.progress;
       },
     });
-    const io = new IntersectionObserver(([e]) => {
-      on = e.isIntersecting;
-      kick();
-    });
+    // built only when the footer is about to be seen, never at load
+    const io = new IntersectionObserver(
+      ([e]) => {
+        on = e.isIntersecting;
+        kick();
+      },
+      { rootMargin: "50% 0px" },
+    );
     io.observe(el);
     // fingers scroll, they don't hover: a touch would leave the effect stuck where it landed
     const move = (e: PointerEvent) => {
@@ -169,13 +177,13 @@ function Stag() {
     el.addEventListener("pointermove", move);
     el.addEventListener("pointerleave", leave);
     const ro = new ResizeObserver(() => {
-      build();
+      stale = true;
       kick();
     });
     ro.observe(el);
     loadImage(asset("img/stag-mark.png")).then((im) => {
       mark = im;
-      build();
+      stale = true;
       kick();
     });
     return () => {
