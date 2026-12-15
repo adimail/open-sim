@@ -1093,6 +1093,109 @@ class TestPortAfterReset(unittest.TestCase):
         with mock.patch("sim_link.sys.platform", "win32"):
             self.assertEqual(sim_link.dashboard_port(), "COM8")
 
+class TestPr6Fixes(unittest.TestCase):
+    """Bugs found in review of PR #6, each pinned by a test."""
+
+    def setUp(self):
+        import tempfile
+        from pathlib import Path
+        import dashboard
+        from bench_setup import Setup
+        self.dir = tempfile.TemporaryDirectory()
+        d = Path(self.dir.name)
+        self.b = dashboard.Board("simulated", fake=True)
+        self.b.station.path, self.b.station.rows = d / "s.json", []
+        self.b.setup = Setup(d / "setup.json")
+        self.b.connect()
+        self.c = dashboard.create_app(self.b).test_client()
+
+    def tearDown(self):
+        self.dir.cleanup()
+
+    def post(self, path, body=None):
+        return self.c.post(path, json=body or {}).get_json()
+
+    def setup_bench(self):
+        self.post("/api/setup/computer/check")
+        self.post("/api/setup/network", dict(core="osmocom", mcc="001", mnc="01", op_kind="opc"))
+
+    def issue_and_verify(self):
+        self.post("/api/station/detect")
+        self.post("/api/wt/prepare/provision"); self.post("/api/wt/send")
+        self.post("/api/station/register", {"label": "L"})
+        self.post("/api/station/verify/start")
+        for ck in ("login", "fake", "replay", "wrongkey"):
+            self.post("/api/wt/prepare/" + ck); self.post("/api/wt/send")
+        self.post("/api/station/verify/finish")
+
+    def test_a_hung_system_does_not_freeze_the_other_buttons(self):
+        import socket, threading, time
+        hang = socket.socket(); hang.bind(("127.0.0.1", 0)); hang.listen(5)  # accepts, never answers
+        self.addCleanup(hang.close)
+        self.setup_bench()
+        self.post("/api/setup/systems", dict(name="Hung MES", kind="Factory MES", delivery="webhook",
+                                             url=f"http://127.0.0.1:{hang.getsockname()[1]}/x", fields=["imsi"]))
+        self.issue_and_verify()
+        done = {}
+        t = threading.Thread(target=lambda: done.update(r=self.post("/api/deliver/run")))
+        t.start(); time.sleep(0.5)
+        t0 = time.time()
+        self.post("/api/station/detect")
+        self.assertLess(time.time() - t0, 2.0, "Detect waited for the webhook")
+        t.join()
+        r = done["r"]
+        self.assertEqual([c["ok"] for c in r["checks"]], [True, True])
+        self.assertFalse(r["deliveries"][0]["ok"])  # the hung system is reported, not hidden
+        self.assertEqual(r["station"]["rows"][0]["connect"]["result"], "FAILED")
+        self.assertFalse(r["setup"]["systems"][0]["last"]["ok"])
+
+    def test_connect_needs_setup(self):
+        self.issue_and_verify()  # (register is refused without Setup, so nothing to connect)
+        r = self.post("/api/deliver/run")
+        self.assertIn("Finish Setup first", r["error"])
+
+    def test_send_test_reports_and_records(self):
+        self.setup_bench()
+        sid = self.post("/api/setup/systems", dict(name="MES", kind="Factory MES", delivery="pull", url="", fields=["imsi"]))["added"]
+        r = self.post(f"/api/setup/systems/{sid}/test")
+        self.assertTrue(r["test"]["ok"])
+        self.assertEqual(r["setup"]["systems"][0]["last"]["event"], "test")
+        self.assertIn("No such system", self.post("/api/setup/systems/nope/test")["error"])
+
+    def test_transport_key_file_keeps_every_byte(self):
+        from core_import import read_kt
+        from core import CoreError
+        tricky = bytes.fromhex("0a223344556677889900aabbccddee20")  # starts with a newline, ends with a space
+        self.assertEqual(read_kt(tricky), tricky)
+        self.assertEqual(read_kt(b"  " + tricky.hex().encode() + b"\n"), tricky)
+        for bad in (b"", b"123", tricky + b"\n", b"zz" * 16):
+            with self.assertRaises(CoreError):
+                read_kt(bad)
+
+    def test_receiver_answers_bad_requests(self):
+        import http.client, threading
+        from http.server import HTTPServer
+        from webhook_receiver import make_handler
+        from bench_setup import sign
+        got = []
+        srv = HTTPServer(("127.0.0.1", 0), make_handler("s3cret", log=got.append))
+        threading.Thread(target=srv.serve_forever, daemon=True).start()
+        self.addCleanup(srv.server_close); self.addCleanup(srv.shutdown)
+
+        def send(body, headers):
+            c = http.client.HTTPConnection("127.0.0.1", srv.server_port, timeout=5)
+            try:
+                c.request("POST", "/opensim", body=body, headers=headers)
+                return c.getresponse().status
+            finally:
+                c.close()
+        self.assertEqual(send(b"{}", {"Content-Length": "abc"}), 400)
+        self.assertEqual(send(b"not json", {"X-OpenSIM-Signature": sign("s3cret", b"not json")}), 400)
+        self.assertEqual(send(b"{}", {"X-OpenSIM-Signature": "sha256=00"}), 401)
+        ok = b'{"event": "sim.connected", "sim": {"imsi": "001010000000002"}}'
+        self.assertEqual(send(ok, {"X-OpenSIM-Signature": sign("s3cret", ok)}), 200)
+
+
 if __name__ == "__main__":  # last, so every test class above is defined before it runs
     unittest.main()
 

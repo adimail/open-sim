@@ -125,14 +125,25 @@ class Setup:
         self.systems.remove(self.system(sid))
         self._save()
 
-    def deliver(self, s: dict, sim: dict, event: str, simulated: bool) -> dict:
-        """One SIM's data to one system. Pull: nothing is sent, the system reads the API."""
+    @staticmethod
+    def send(s: dict, sim: dict, event: str, simulated: bool) -> dict:
+        """One SIM's data to one system; touches nothing shared, so it runs without the station's
+        lock (a webhook may take up to 5 s). Pull: nothing is sent, the system reads the API."""
         if s["delivery"] == "pull":
-            r = dict(ok=True, code=None, evidence="ready at /api/v1/subscribers")
-        else:
-            r = post_webhook(s["url"], s["secret"], payload(sim, s["fields"], event, simulated))
-        s["last"] = dict(r, event=event, at=time.strftime("%Y-%m-%d %H:%M"))
-        self._save()
+            return dict(ok=True, code=None, evidence="ready at /api/v1/subscribers")
+        return post_webhook(s["url"], s["secret"], payload(sim, s["fields"], event, simulated))
+
+    def record(self, sid: str, r: dict, event: str):
+        """Remember a delivery's result on its system (if it still exists)."""
+        s = next((x for x in self.systems if x["id"] == sid), None)
+        if s is not None:
+            s["last"] = dict(r, event=event, at=time.strftime("%Y-%m-%d %H:%M"))
+            self._save()
+
+    def deliver(self, s: dict, sim: dict, event: str, simulated: bool) -> dict:
+        """send + record, in one go (for callers that hold no lock)."""
+        r = self.send(s, sim, event, simulated)
+        self.record(s["id"], r, event)
         return r
 
     # ---------------------------------------------------------------- view (no secrets)

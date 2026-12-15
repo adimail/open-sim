@@ -205,11 +205,15 @@ class Station:
         r = self.row(out["record"]["imsi"])
         deliveries = [dict(id=s["id"], name=s["name"], kind=s["kind"], delivery=s["delivery"],
                            **setup.deliver(s, self.shared(r), "sim.connected", simulated)) for s in setup.systems]
-        ok = all(c["ok"] for c in out["checks"]) and all(d["ok"] for d in deliveries)
-        r["connect"] = dict(result="PASSED" if ok else "FAILED", at=now(), core=r["core"]["result"],
+        self.connected(r, out["checks"], deliveries)
+        return dict(out, deliveries=deliveries)
+
+    def connected(self, r: dict, checks: list, deliveries: list):
+        """Save the outcome of 5. Connect on the SIM's row: PASSED only if the core and every system did."""
+        ok = all(c["ok"] for c in checks) and all(d["ok"] for d in deliveries)
+        r["connect"] = dict(result="PASSED" if ok else "FAILED", at=now(), core=(r.get("core") or {}).get("result"),
                             systems=[dict(name=d["name"], ok=d["ok"], evidence=d["evidence"]) for d in deliveries])
         self._save()
-        return dict(out, deliveries=deliveries)
 
     # ---------------------------------------------------------------- retire
     def retire(self, demo, imsi: str) -> dict:

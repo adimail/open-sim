@@ -270,6 +270,42 @@ class Board:
                                          ok=reply.startswith("IMSI"), simulated=self.fake))
             return dict(setup=self.setup.view(), wire=self.wire())
 
+    def connect_all(self) -> dict:
+        """5. Connect: the core test under the lock (it talks to the chip), then each system's
+        delivery WITHOUT it (a webhook may take 5 s; the other buttons must not wait), then the
+        outcome under the lock again."""
+        if not self.setup.ready:
+            return dict(error="Finish Setup first (Computer and Network).", setup=self.setup.view())
+        n = self.setup.network
+        r = self.core_call(self.station.core_test, n["core"], n["op_kind"], n["mcc"], n["mnc"])
+        if "error" in r:
+            return r
+        with self.lock:
+            row = self.station.row(r["record"]["imsi"])
+            sim, systems = Station.shared(row), [dict(s) for s in self.setup.systems]
+        deliveries = [dict(id=s["id"], name=s["name"], kind=s["kind"], delivery=s["delivery"],
+                           **self.setup.send(s, sim, "sim.connected", self.fake)) for s in systems]
+        with self.lock:
+            for d in deliveries:
+                self.setup.record(d["id"], {k: d[k] for k in ("ok", "code", "evidence")}, "sim.connected")
+            self.station.connected(row, r["checks"], deliveries)
+            r.update(deliveries=deliveries, station=self.station.view(self.demo), setup=self.setup.view())
+        return r
+
+    def test_system(self, sid: str) -> dict:
+        """Setup → Software → Send test: a sample event, sent without the lock."""
+        with self.lock:
+            try:
+                s = dict(self.setup.system(sid))
+            except SetupError as e:
+                return dict(error=str(e), setup=self.setup.view())
+            sample = dict(imsi=self.setup.plmn.ljust(15, "0"), label="Test event", fingerprint="000000",
+                          key_origin="sample", result="PASSED 4/4", core="PASSED 2/2", issued="sample", chip_counts="sample")
+        r = self.setup.send(s, sample, "test", self.fake)
+        with self.lock:
+            self.setup.record(sid, r, "test")
+            return dict(test=r, setup=self.setup.view())
+
     def core_call(self, fn, *args) -> dict:
         """Like st_call, for an action that also returns its own result (the record, the checks)."""
         out = {}
@@ -386,10 +422,6 @@ def create_app(board: Board) -> Flask:
         return jsonify(board.st_call(board.station.retire, imsi))
 
     # ---- 5. connect to a network core: the record carries the key only sealed (core.py)
-    def _core_args():
-        b = request.get_json(silent=True) or {}
-        return str(b.get("core", "")), str(b.get("op_kind", "opc"))
-
     def _net():
         n = board.setup.network
         return n["core"], n["op_kind"], n["mcc"], n["mnc"]
@@ -400,7 +432,7 @@ def create_app(board: Board) -> Flask:
 
     @app.post("/api/deliver/run")
     def deliver_run():
-        return jsonify(board.core_call(board.station.connect, board.setup, board.fake))
+        return jsonify(board.connect_all())
 
     # ---- 00 setup: computer, network, software (bench_setup.py)
     @app.post("/api/setup/computer/check")
@@ -430,13 +462,7 @@ def create_app(board: Board) -> Flask:
 
     @app.post("/api/setup/systems/<sid>/test")
     def setup_test_system(sid):
-        def test():
-            s = board.setup.system(sid)
-            sample = dict(imsi=board.setup.plmn.ljust(15, "0"),
-                          label="Test event", fingerprint="000000", key_origin="sample", result="PASSED 4/4",
-                          core="PASSED 2/2", issued="sample", chip_counts="sample")
-            return dict(test=board.setup.deliver(s, sample, "test", board.fake))
-        return jsonify(board.setup_call(test))
+        return jsonify(board.test_system(sid))
 
     @app.post("/api/wt/prepare/<name>")
     def wt_prepare(name):

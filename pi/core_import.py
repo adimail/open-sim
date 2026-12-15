@@ -22,6 +22,17 @@ from core import CORES, CoreError, open_record
 from network import DEMO_TRANSPORT_KEY, fingerprint
 
 
+def read_kt(raw: bytes) -> bytes:
+    """The transport key file: 32 hex characters (spaces/newline around them are fine), or the
+    16 raw bytes exactly. Raw bytes are never stripped: a key byte can look like a space or newline."""
+    text = raw.strip()
+    if len(text) == 32 and re.fullmatch(rb"[0-9a-fA-F]{32}", text):
+        return bytes.fromhex(text.decode())
+    if len(raw) == 16:
+        return raw
+    raise CoreError("the transport key file must hold 32 hex characters or exactly 16 raw bytes")
+
+
 def osmohlr_lines(rec: dict, k: bytes, opc: bytes, show_keys: bool = True) -> list:
     imsi = rec["imsi"]
     if not re.fullmatch(r"\d{6,15}", imsi):
@@ -85,10 +96,7 @@ def main(argv=None) -> int:
         kt = DEMO_TRANSPORT_KEY
         if a.kt_file:
             with open(a.kt_file, "rb") as f:
-                raw = f.read().strip()
-            kt = bytes.fromhex(raw.decode()) if len(raw) == 32 else raw
-            if len(kt) != 16:
-                raise CoreError("the transport key must be 16 bytes")
+                kt = read_kt(f.read())
         else:
             print("Warning: using the public demo transport key. A real operator uses its own (--kt-file).")
         k, opc = open_record(rec, kt)
