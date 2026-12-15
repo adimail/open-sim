@@ -1,8 +1,8 @@
-# Baochip (dabao) Development Workflow
+# Baochip (Dabao) development workflow
 
 ---
 
-## 1. How the board works
+## 1. Board modes
 
 The board is always in one of two modes.
 
@@ -34,7 +34,7 @@ The board is always in one of two modes.
 
 ---
 
-## 3. The everyday loop
+## 3. Daily workflow
 
 Repeat these steps every time you change your code.
 
@@ -91,7 +91,7 @@ cp -X apps.uf2 /Volumes/BAOCHIP/
 | List serial ports                     | `ls /dev/cu.*`                     |
 | Flash your app                        | `cp -X apps.uf2 /Volumes/BAOCHIP/` |
 | Check that the board drive is mounted | `ls /Volumes/BAOCHIP`              |
-| Clean build files                     | Sidebar → **Clean (cargo clean)**  |
+| Clean build files                     | Sidebar > **Clean (cargo clean)**  |
 
 ### Sidebar buttons
 
@@ -148,4 +148,4 @@ Links in the Baochip sidebar under **Documentation**:
 - The Xous Operating System
 - Documentation for Baochip-1x SoC
 
-Report extension bugs (like the macOS flash failure) from the **Welcome to Baochip** page → **Report an issue**.
+Report extension bugs (like the macOS flash failure) from the **Welcome to Baochip** page > **Report an issue**.
