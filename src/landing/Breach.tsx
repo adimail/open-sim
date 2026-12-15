@@ -49,7 +49,7 @@ export function Breach() {
   }, [])
 
   return (
-    <section ref={root} id="breach" className="relative" style={{ height: reducedMotion ? 'auto' : '400svh' }}>
+    <section ref={root} id="breach" className="relative" style={{ height: reducedMotion ? 'auto' : '240svh' }}>
       <div className="sticky top-0 h-[100svh] overflow-hidden bg-paper">
         {/* ---------------- the collage ---------------- */}
         <div className="br-collage absolute inset-0 px-[var(--pad)] pt-[14svh] pb-[6svh] grid grid-cols-12 grid-rows-6 gap-0">

@@ -27,7 +27,7 @@ const PINS = [
 ];
 
 /**
- * Chapter 5, the one you touch. A sealed black chip covers the screen; the cursor is an x-ray
+ * Chapter 4, the one you touch. A sealed black chip covers the screen; the cursor is an x-ray
  * lens (with two echoes trailing behind it) that shows the open chip underneath. Scrolling on
  * widens the lens until the seal is gone.
  */

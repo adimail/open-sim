@@ -4,7 +4,7 @@ import { gsap, reducedMotion, ScrollTrigger, SCRUB } from '../lib/scroll'
 import { Slices } from '../components/Slices'
 
 /**
- * Chapter 7, after the reference's "Answer:" frame: words on every edge (one upside down), and in
+ * Chapter 8, after the reference's "Answer:" frame: words on every edge (one upside down), and in
  * the middle a serif "Answer:" over a heavy word that the scroll types out letter by letter, then
  * deletes for the next. A photo of each field tears in behind it.
  */
@@ -62,7 +62,7 @@ export function Answer() {
 
   const ind = INDUSTRIES[step]
   return (
-    <section ref={root} id="answer" className="relative" style={{ height: reducedMotion ? 'auto' : `${ANSWERS.length * 110}svh` }}>
+    <section ref={root} id="answer" className="relative" style={{ height: reducedMotion ? 'auto' : `${ANSWERS.length * 75}svh` }}>
       <div className="sticky top-0 h-[100svh] overflow-hidden">
         {/* the photo: right of centre on wide screens; on phones at the top of the frame, the answer below it */}
         <div className="absolute aspect-[4/3] left-1/2 -translate-x-1/2 top-[25svh] w-[min(60vw,300px)] md:left-auto md:translate-x-0 md:top-auto md:right-[10vw] md:bottom-[17svh] md:w-[min(22vw,340px)]">
@@ -82,7 +82,7 @@ export function Answer() {
         {/* the edges */}
         <span className="an-edge max-md:hidden absolute left-[3vw] top-1/2 -translate-y-1/2 -rotate-90 origin-center grot text-[clamp(16px,1.6vw,26px)] whitespace-nowrap -translate-x-1/3">Who needs a SIM</span>
         <span className="an-edge max-md:hidden absolute right-[3vw] top-1/2 -translate-y-1/2 rotate-90 origin-center grot text-[clamp(16px,1.6vw,26px)] whitespace-nowrap translate-x-1/3">they can check?</span>
-        <span className="an-edge absolute left-1/2 -translate-x-1/2 top-[13svh] grot text-[clamp(14px,1.2vw,19px)]">007 — who it's for</span>
+        <span className="an-edge absolute left-1/2 -translate-x-1/2 top-[13svh] grot text-[clamp(14px,1.2vw,19px)]">008 — who it's for</span>
         <span className="an-edge absolute left-1/2 -translate-x-1/2 bottom-[13svh] rotate-180 grot text-[clamp(14px,1.2vw,19px)] whitespace-nowrap">a chip nobody can inspect?</span>
 
         {/* the answer */}

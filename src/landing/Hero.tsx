@@ -234,7 +234,7 @@ export function Hero() {
       ref={root}
       id="top"
       className="relative"
-      style={{ height: reducedMotion ? "100svh" : "380svh" }}
+      style={{ height: reducedMotion ? "100svh" : "250svh" }}
     >
       <div ref={stage} className="sticky top-0 h-[100svh] overflow-hidden">
         <StagField progress={progress} box={box} build={build} />

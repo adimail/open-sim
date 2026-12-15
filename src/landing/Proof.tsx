@@ -20,7 +20,7 @@ function skin(s: string) {
 }
 
 /**
- * Chapter 8, after the reference's "TAXES" and its cluster of numbered balls: one heavy word, then
+ * Chapter 6, after the reference's "TAXES" and its cluster of numbered balls: one heavy word, then
  * the numbers roll in from the right, each a different texture, and keep floating.
  */
 export function Proof() {
@@ -49,7 +49,7 @@ export function Proof() {
     <section ref={root} id="proof" className="relative" style={{ height: reducedMotion ? 'auto' : '320svh' }}>
       <div className="sticky top-0 min-h-[100svh] md:h-[100svh] overflow-hidden">
         <div className="absolute left-[var(--pad)] top-[12svh] flex flex-col gap-3 z-10">
-          <Scramble as="span" className="label text-mute" text="008 — PROOF" />
+          <Scramble as="span" className="label text-mute" text="006 — PROOF" />
           <p className="aside-m">It works, today.</p>
         </div>
 

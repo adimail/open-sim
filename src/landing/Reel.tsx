@@ -38,7 +38,7 @@ function Marble({ id }: { id: string }) {
 }
 
 /**
- * Chapter 6. The scroll turns sideways: a reel of collage cards for what the chip does, each
+ * Chapter 5. The scroll turns sideways: a reel of collage cards for what the chip does, each
  * card skewing with the speed of the scroll, loud words drifting past at their own pace.
  */
 export function Reel() {
@@ -81,7 +81,7 @@ export function Reel() {
 
   const card = 'rl-card relative shrink-0 h-[68svh] md:h-[72svh] overflow-hidden will-change-transform'
   return (
-    <section ref={root} id="reel" className="relative md:h-[520svh]">
+    <section ref={root} id="reel" className="relative md:h-[400svh]">
       <div className="md:sticky top-0 md:h-[100svh] md:overflow-hidden flex flex-col justify-center py-[12svh] md:py-0">
         <span className="rl-float-a absolute top-[9svh] left-[40vw] loud loud-xl text-ink/10 whitespace-nowrap pointer-events-none max-md:hidden" aria-hidden="true">REFUSED REFUSED</span>
         <span className="rl-float-b absolute bottom-[3svh] right-[30vw] loud loud-l loud-narrow text-ink/10 whitespace-nowrap pointer-events-none max-md:hidden" aria-hidden="true">BLOCKED · 98 62 · BLOCKED</span>
@@ -89,7 +89,7 @@ export function Reel() {
         <div ref={track} className="flex flex-col md:flex-row md:items-center gap-[5vw] md:gap-[4vw] px-[var(--pad)] md:pl-[var(--pad)] md:pr-[12vw] md:w-max">
           {/* intro card */}
           <div className="shrink-0 md:w-[30vw] flex flex-col gap-6">
-            <Scramble as="span" className="label text-mute" text="006 — WHAT IT DOES" />
+            <Scramble as="span" className="label text-mute" text="005 — WHAT IT DOES" />
             <h2 className="loud loud-l loud-narrow">Born inside.<br />Refuses <span className="serif normal-case font-normal tracking-normal">fakes.</span></h2>
             <p className="body-m">Before it answers anything, the SIM checks that the network is genuine and the request is new. Impostors are turned away on the chip itself.</p>
             <span className="label flex items-center gap-3 max-md:hidden">Keep scrolling <span aria-hidden>→</span></span>

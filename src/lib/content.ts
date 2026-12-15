@@ -312,12 +312,11 @@ export const CHAPTERS = [
   { id: 'top', label: 'The stag' },
   { id: 'black-box', label: 'The black box' },
   { id: 'breach', label: 'One breach' },
-  { id: 'layers', label: 'Open all the way down' },
   { id: 'look-inside', label: 'Look inside' },
   { id: 'reel', label: 'What it does' },
-  { id: 'answer', label: 'Who it\'s for' },
   { id: 'proof', label: 'Proof' },
   { id: 'straight', label: 'What\'s new' },
+  { id: 'answer', label: 'Who it\'s for' },
   { id: 'roadmap', label: 'Roadmap' },
   { id: 'end', label: 'Open SIM' },
 ] as const

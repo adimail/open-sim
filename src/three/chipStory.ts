@@ -210,7 +210,7 @@ async function build(host: HTMLElement, progress: { current: number }, ui: Story
   const quat = new Quaternion(), up = new Vector3(0, 1, 0)
   const col = new Color()
   const ray = new Raycaster(), ptr = new Vector2()
-  let hudText = '', lastRound = -1, lastFade = -1, lastTip = ''
+  let hudText = '', lastRound = -1, lastFade = -1, lastTip = '', hoverTick = 0
   let lastS = -1
 
   function frame(dt: number) {
@@ -276,7 +276,8 @@ async function build(host: HTMLElement, progress: { current: number }, ui: Story
     camera.updateMatrixWorld()
 
     placeLabels(e1, e2, e3, e4)
-    if (stage.pointer.moved || (moving && stage.pointer.inside)) hover(P)
+    // hover: at once when the pointer moves; while only the scroll moves things under it, a few times a second
+    if (stage.pointer.moved || (moving && stage.pointer.inside && ++hoverTick % 6 === 0)) hover(P)
     // the story is alive every frame; the opening only when the scroll moves
     return storyOn || moving
   }
@@ -444,6 +445,12 @@ async function build(host: HTMLElement, progress: { current: number }, ui: Story
   })
   for (const t of textures) { if (cancelled()) break; stage.renderer.initTexture(t); await nextFrame() }
   if (cancelled()) { stage.dispose(); return () => {} }
+  // one draw while still hidden, with everything in view: every shape's buffers reach the GPU now,
+  // not on the frame the scene is revealed
+  await idle()
+  if (cancelled()) { stage.dispose(); return () => {} }
+  camera.position.set(0, 160, 60); camera.lookAt(0, 0, 0); camera.updateMatrixWorld()
+  stage.renderer.render(scene, camera)
   stage.start()
   lastS = -1
 

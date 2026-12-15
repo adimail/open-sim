@@ -15,7 +15,7 @@ type View = { phase: 'new' | 'open'; beat: number; step: number }
 const STILL_VIEW: View = { phase: 'open', beat: 3, step: SILICON_STEPS.length - 1 }
 
 /**
- * Chapter 9. Straight talk, in order: what it is today, then what every SIM does (the standard),
+ * Chapter 7. Straight talk, in order: what it is today, then what every SIM does (the standard),
  * then the new part. NEW is stamped over it; a dark disc opens out of it onto the Dabao board in 3D,
  * which shows the four new things round its own chip (the key born inside, the vault, the wrap,
  * AES), then comes apart down to the die: "Open it up". One scene, one canvas, start to end.
@@ -77,21 +77,27 @@ export function Straight() {
     return () => { st.kill(); ctx.revert() }
   }, [])
 
-  // the 3D scene: fetched and built well before it is needed, shown once its shaders are compiled
+  // the 3D scene: fetched and built early, in idle steps, so it is ready, compiled and uploaded long
+  // before the disc opens
   useEffect(() => {
     const el = host.current!
     let stop: (() => void) | null = null
-    let dead = false
-    const io = new IntersectionObserver(([e]) => {
-      if (!e.isIntersecting || stop) return
-      io.disconnect()
+    let dead = false, started = false
+    const start = () => {
+      if (started || dead) return
+      started = true
+      io.disconnect(); clearTimeout(t)
       Promise.all([import('../three/chipStory'), document.fonts.ready]).then(([m]) => {
         if (dead) return
         stop = m.mountChipStory(el, sceneP, { labels: labels.current!, tip: tip.current!, hud: hud.current! }, reducedMotion).dispose
       })
-    }, { rootMargin: '150% 0px' })
+    }
+    // build while the visitor is still reading the opening (the hero is light work), or as soon as
+    // the chapter comes within a few screens, whichever is first
+    const t = window.setTimeout(start, 2500)
+    const io = new IntersectionObserver(([e]) => { if (e.isIntersecting) start() }, { rootMargin: '350% 0px' })
     io.observe(el)
-    return () => { dead = true; io.disconnect(); stop?.() }
+    return () => { dead = true; io.disconnect(); clearTimeout(t); stop?.() }
   }, [])
 
   const col = (c: typeof today, cls: string) => (
@@ -117,13 +123,13 @@ export function Straight() {
   const lastStep = open && view.step === SILICON_STEPS.length - 1
 
   return (
-    <section ref={root} id="straight" className="relative" style={{ height: reducedMotion ? 'auto' : '1500svh' }}>
+    <section ref={root} id="straight" className="relative" style={{ height: reducedMotion ? 'auto' : '950svh' }}>
       <div className={reducedMotion ? '' : 'sticky top-0 h-[100svh] overflow-hidden'}>
         {/* paper: today, then the standard */}
         <div className={`st-paper ${reducedMotion ? 'relative' : 'absolute inset-0'} px-[var(--pad)] pt-[96px] pb-[6svh] flex flex-col`}>
           <div className="flex flex-wrap justify-between items-end gap-6 mb-[4svh]">
             <h2 className="loud loud-l loud-narrow">Straight <span className="serif normal-case font-normal tracking-normal">talk.</span></h2>
-            <Scramble as="span" className="label text-mute" text="009 — TODAY, THE STANDARD, WHAT'S NEW" />
+            <Scramble as="span" className="label text-mute" text="007 — TODAY, THE STANDARD, WHAT'S NEW" />
           </div>
           <p className="mono text-[12.5px] leading-[1.65] text-ink-2 max-w-[70ch] mb-[6svh] max-md:hidden">
             Refusing fake networks and replays is what every SIM does. We show we follow the standard.
@@ -159,11 +165,11 @@ export function Straight() {
             {/* the title: NEW, then OPEN IT UP */}
             <div className="relative h-[clamp(92px,11vw,180px)]">
               <div className={`absolute inset-0 flex flex-col gap-3 transition-[opacity,transform] duration-700 ${open ? 'opacity-0 -translate-y-4' : 'opacity-100'}`}>
-                <span className="label text-bone/55">009 — {fresh.title}</span>
+                <span className="label text-bone/55">007 — {fresh.title}</span>
                 <h3 className="stencil font-[900] uppercase leading-[0.82] text-[clamp(64px,9vw,160px)] text-acid" style={{ filter: 'url(#stamp)' }}>New</h3>
               </div>
               <div className={`absolute inset-0 flex flex-col gap-3 transition-[opacity,transform] duration-700 ${open && !lastStep ? 'opacity-100' : 'opacity-0 translate-y-4'}`}>
-                <span className="label text-bone/55">009 — The silicon</span>
+                <span className="label text-bone/55">007 — The silicon</span>
                 <h3 className="loud loud-l loud-narrow">Open it <span className="serif normal-case font-normal tracking-normal">up.</span></h3>
               </div>
             </div>

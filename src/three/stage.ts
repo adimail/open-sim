@@ -2,8 +2,8 @@
 // turn, and clean-up. Built to stay smooth:
 //   - draws only while on screen, and only when something changed (the frame says so, or the
 //     pointer, the drag or the size did): a still scene costs nothing
-//   - drops its resolution a step if frames run slow, and never draws above 1.75× on a desktop
-//     or 1.5× on a phone
+//   - drops its resolution a step if frames run slow, and never draws above 1.25× on a desktop
+//     or 1.5× on a phone (antialiasing keeps edges clean; above that the board is pixel-bound)
 //   - compiles every shader before the first frame it shows, so the first scroll doesn't stall
 import { ACESFilmicToneMapping, PerspectiveCamera, PMREMGenerator, Scene, SRGBColorSpace, WebGLRenderer } from 'three'
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js'
@@ -34,7 +34,7 @@ export type Stage = {
  */
 export function createStage(host: HTMLElement, frame: (dt: number, t: number) => boolean, opts: { onClick?: (x: number, y: number) => void; fov?: number } = {}): Stage {
   const renderer = new WebGLRenderer({ antialias: true, alpha: true, powerPreference: 'high-performance', stencil: false })
-  const maxPR = Math.min(isTouch ? 1.5 : 1.75, window.devicePixelRatio || 1)
+  const maxPR = Math.min(isTouch ? 1.5 : 1.25, window.devicePixelRatio || 1)
   let pr = maxPR
   renderer.setPixelRatio(pr)
   renderer.setClearColor(0x000000, 0)
@@ -110,8 +110,9 @@ export function createStage(host: HTMLElement, frame: (dt: number, t: number) =>
   })
   io.observe(host)
 
-  // frame-time watch: if the last 40 drawn frames averaged slower than ~45 fps, step the resolution down
-  let slowSum = 0, slowN = 0
+  // frame-time watch: step the resolution down only if most frames ran slow in two windows in a row
+  // (one stall, a tab switch or a busy moment elsewhere must not cost the picture its sharpness)
+  let slowN = 0, seenN = 0, strikes = 0
   function tick(now: number) {
     raf = 0
     if (!visible || !ready) return
@@ -127,10 +128,12 @@ export function createStage(host: HTMLElement, frame: (dt: number, t: number) =>
     if (ready && (changed || turning || pointer.moved || dirty)) {
       renderer.render(scene, camera)
       dirty = false
-      slowSum += dt; slowN++
-      if (slowN === 40) {
-        if (slowSum / slowN > 0.022 && pr > 1) { pr = Math.max(1, pr - 0.25); renderer.setPixelRatio(pr); resize() }
-        slowSum = 0; slowN = 0
+      seenN++
+      if (dt > 0.021) slowN++
+      if (seenN === 90) {
+        strikes = slowN > 54 ? strikes + 1 : 0
+        if (strikes >= 2 && pr > 1) { pr = Math.max(1, pr - 0.25); renderer.setPixelRatio(pr); resize(); strikes = 0 }
+        slowN = 0; seenN = 0
       }
     }
     pointer.moved = false
