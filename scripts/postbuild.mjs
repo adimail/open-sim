@@ -1,8 +1,9 @@
 // Run after `vite build`. Makes dist/ ready for any static host, GitHub Pages included:
-//   - every client route gets its own index.html, so a direct visit or a reload returns 200
+//   - every client route gets its own index.html, so a direct visit or a reload returns 200,
+//     with its own address in the canonical link and og:url
 //   - 404.html is the app too, so an unknown path still renders (as the landing page)
 //   - .nojekyll stops GitHub Pages from running Jekyll and hiding files that start with "_"
-import { copyFileSync, existsSync, mkdirSync, writeFileSync } from 'node:fs'
+import { copyFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
@@ -16,10 +17,13 @@ if (!existsSync(index)) {
   process.exit(1)
 }
 
+const html = readFileSync(index, 'utf8')
 for (const r of ROUTES) {
   const dir = join(dist, r.replace(/^\/+/, ''))
   mkdirSync(dir, { recursive: true })
-  copyFileSync(index, join(dir, 'index.html'))
+  // the home page's address is "<site>/"; this route's is "<site>/how-it-works"
+  const own = html.replace(/(<link rel="canonical" href="|<meta property="og:url" content=")([^"]*?)\/"/g, `$1$2${r}"`)
+  writeFileSync(join(dir, 'index.html'), own)
 }
 copyFileSync(index, join(dist, '404.html'))
 writeFileSync(join(dist, '.nojekyll'), '')

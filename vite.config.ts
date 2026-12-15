@@ -1,4 +1,4 @@
-import { defineConfig } from 'vite'
+import { defineConfig, type Plugin } from 'vite'
 import react from '@vitejs/plugin-react'
 import tailwindcss from '@tailwindcss/vite'
 
@@ -12,9 +12,21 @@ function base() {
   return b === '//' ? '/' : b
 }
 
+/**
+ * SITE_URL is the public address, e.g. https://adimail.github.io/open-sim (the deploy workflow
+ * passes it in). Link previews need absolute URLs, so index.html says %SITE_URL% and this fills it
+ * in. Without it (local builds) the default is the GitHub Pages address.
+ */
+const SITE_URL = (process.env.SITE_URL || 'https://adimail.github.io/open-sim').replace(/\/+$/, '')
+
+const siteUrl = (): Plugin => ({
+  name: 'site-url',
+  transformIndexHtml: (html) => html.replaceAll('%SITE_URL%', SITE_URL),
+})
+
 export default defineConfig({
   base: base(),
-  plugins: [react(), tailwindcss()],
+  plugins: [react(), tailwindcss(), siteUrl()],
   build: {
     // three.js alone is ~600 kB; it is one deliberate dependency, not a sign of bloat
     chunkSizeWarningLimit: 1200,

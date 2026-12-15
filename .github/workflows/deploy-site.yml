@@ -59,6 +59,8 @@ jobs:
         env:
           # "/open-sim" on a project site, "" on a custom domain; PRs build as if for Pages
           BASE_PATH: ${{ github.event_name == 'pull_request' && format('/{0}', github.event.repository.name) || steps.pages.outputs.base_path }}/
+          # the public address, for the link-preview tags (og:image needs an absolute URL)
+          SITE_URL: ${{ steps.pages.outputs.base_url }}
         run: |
           echo "Building with BASE_PATH=$BASE_PATH"
           bun run build
