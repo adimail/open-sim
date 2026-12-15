@@ -140,7 +140,7 @@ export default function Whitepaper() {
             <Sec id="abstract" n={1} title="Abstract">
               <p className="wp-lead">
                 Every phone and connected device proves who it is to a mobile network with a secret key held on a SIM. Nobody outside a few manufacturers can inspect the chips that hold those keys.
-                Open SIM runs the SIM's job on the <b>Baochip-1x</b>, a microcontroller whose design is published down to the RTL. It performs real 3GPP authentication (Milenage), refuses fake networks and replayed challenges, makes its own key from hardware randomness, and shows its own verdict on its own screen.
+                Open SIM runs a SIM's authentication on the <b>Baochip-1x</b>, a microcontroller whose design is published down to the RTL. It performs real 3GPP authentication (Milenage) and, as the standard asks of every SIM, refuses fake networks and replayed challenges. What is new is the key: born in the chip from hardware randomness, kept in an MMU-isolated vault process, stored only wrapped by the chip's keystore. A Raspberry Pi stands in for the phone and the network over USB; the SIM contacts, so a modem can use it, are the next step.
               </p>
               <p>
                 It is built for organisations that run their own private 4G/5G networks (factories, ports, mines, campuses, hospitals, labs) and already choose their own keys, yet still store them on a chip they cannot check.
@@ -228,7 +228,7 @@ export default function Whitepaper() {
             </Sec>
 
             <Sec id="proof" n={10} title="Proof">
-              <p>Both implementations, the chip's Rust and the network's Python, reproduce <b>3GPP TS 35.208 Test Set 1</b> exactly. On the real chip, with its hardware AES, the challenge returns <code className="wp-code-inline">DB08 A54211D5E3BA50BF …</code>.</p>
+              <p>Both implementations, the chip's Rust and the network's Python, reproduce <b>3GPP TS 35.208 Test Set 1</b> exactly. On the real chip, with the CPU's AES instructions (RISC-V Zkn), the challenge returns <code className="wp-code-inline">DB08 A54211D5E3BA50BF …</code>.</p>
               <Table mono head={['Value', 'Test Set 1']} rows={VECTORS.map(v => [v[0], v[1]])} />
               <ul className="wp-list">
                 <li><b><Count n={41} /> of 41</b> laptop tests of the chip's own source files, including the full key lifecycle.</li>

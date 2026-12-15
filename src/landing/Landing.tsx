@@ -6,11 +6,12 @@ import { Lens } from './Lens'
 import { Reel } from './Reel'
 import { Answer } from './Answer'
 import { Proof } from './Proof'
+import { Straight } from './Straight'
 import { Roadmap } from './Roadmap'
 import { Finale } from './Finale'
 import { usePageReady } from '../lib/ready'
 
-/** The landing page: ten scroll chapters, from the stag to the dark finale. Loaded on its own. */
+/** The landing page: eleven scroll chapters, from the stag to the dark finale. Loaded on its own. */
 export default function Landing() {
   usePageReady()
   return (
@@ -23,6 +24,7 @@ export default function Landing() {
       <Reel />
       <Answer />
       <Proof />
+      <Straight />
       <Roadmap />
       <Finale />
     </>

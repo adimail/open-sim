@@ -32,7 +32,7 @@ export const STORY = [
   {
     tag: 'Refuses fakes',
     title: 'Fake towers get nothing. Old messages get nothing.',
-    body: 'Before it answers, the SIM checks that the network is genuine and the request is new. Impostors are turned away on the chip itself.',
+    body: 'Before it answers, the SIM checks that the network is genuine and the request is new, as the 3GPP standard asks of every SIM. What\'s new is where its key lives.',
   },
 ] as const
 
@@ -110,6 +110,41 @@ export const VERDICTS: { lines: [string, string]; tone: 'ok' | 'bad' | 'plain'; 
   { lines: ['TESTED OK:1', 'BLOCKED:3'], tone: 'ok', label: 'Acceptance test' },
 ]
 
+/** Straight talk on the landing page: what is the standard, what is new, what is not done yet. */
+export const STRAIGHT: { k: string; title: string; items: { t: string; d: string }[] }[] = [
+  {
+    k: 'Today', title: 'What it is',
+    items: [
+      { t: 'A SIM\'s authentication on open silicon', d: 'The Baochip-1x runs the SIM side: its files, its commands and the 3GPP login maths.' },
+      { t: 'The Pi plays the phone and the network', d: 'A Raspberry Pi sends the same commands a phone would, over USB. A modem can\'t use the board yet: the SIM contacts are next.' },
+    ],
+  },
+  {
+    k: 'Standard', title: 'What every SIM does',
+    items: [
+      { t: 'Refuses fake networks', d: 'A forged proof gets 98 62. This is 3GPP TS 33.102: we follow the standard, we did not invent it.' },
+      { t: 'Refuses replayed challenges', d: 'An old sequence number gets DC + AUTS. Ours is simplified: one counter, strictly higher, not the full Annex C array.' },
+    ],
+  },
+  {
+    k: 'New', title: 'Where the key lives',
+    items: [
+      { t: 'Born in the chip', d: 'The hardware random generator makes the key. No factory, no Pi, no person ever holds it in the clear.' },
+      { t: 'Kept in an isolated vault', d: 'Its own Xous process behind the MMU. The shell that talks to the outside never sees the key.' },
+      { t: 'Wrapped by the keystore', d: 'What survives power-off is only the key wrapped under the chip\'s own secret.' },
+      { t: 'On the CPU\'s AES instructions', d: 'sim aes-check names the AES the vault runs on and times it against software AES on the board.' },
+    ],
+  },
+  {
+    k: 'Not yet', title: 'What we haven\'t solved',
+    items: [
+      { t: 'Developer mode', d: 'Whoever holds our board can reflash it and read the keys. Fix: operator-signed firmware, then lockdown.' },
+      { t: 'Demo transport key', d: 'Public in the repo. A real operator agrees one per batch with the issuer, or uses a key agreement.' },
+      { t: 'The SIM contacts', d: 'ISO 7816 on the BIO cores: a card reader getting an ATR and one SELECT answered is the next milestone.' },
+    ],
+  },
+]
+
 export const PROOF_CHECKS = [
   { t: 'Reads its identity', ok: true },
   { t: 'Logs in to the genuine network', ok: true },
@@ -119,8 +154,9 @@ export const PROOF_CHECKS = [
 ] as const
 
 export const ROADMAP = [
-  { phase: 'Now', t: 'A working prototype', d: 'The SIM runs on the Baochip-1x: real logins, fakes refused, keys born in the chip, its own verdict on its own screen.', status: 'Done' },
-  { phase: 'Next', t: 'The real SIM contacts', d: 'Speak the SIM card\'s own wire, so any modem can use it, plus the full set of files a modem reads at start-up.', status: 'Days' },
+  { phase: 'Now', t: 'A working prototype', d: 'A SIM\'s authentication runs on the Baochip-1x: real logins, keys born in the chip, its own verdict on its own screen. A Raspberry Pi stands in for the phone and the network, over USB.', status: 'Done' },
+  { phase: 'Next', t: 'The real SIM contacts', d: 'Speak the SIM card\'s own wire (ISO 7816) on the chip\'s BIO cores, so a modem can use it, plus the full set of files a modem reads at start-up.', status: 'Days' },
+  { phase: 'Lock', t: 'Close developer mode', d: 'Firmware signed with the operator\'s own keys, then lockdown: only that firmware boots, and any other image finds the keys erased.', status: 'Per deployment' },
   { phase: 'Then', t: 'Plug into private 5G', d: 'Load each SIM\'s keys into the operator\'s open-source network core, and log in to a real private network.', status: 'Hours to days' },
   { phase: 'Later', t: 'Fleets and certification', d: 'Change operator without touching the device, sleep for battery life, a tamper-proof audit log, and formal certification.', status: 'Weeks to months' },
 ] as const
@@ -158,9 +194,9 @@ export const LAYERS = [
   { n: '06', name: 'OLED verdict', note: 'SSD1306 128×64 on I2C. The chip writes its own verdict: the network can\'t make the SIM say it passed.' },
   { n: '05', name: 'USIM', note: 'Files MF 3F00, ICCID 2FE2, IMSI 6F07. Commands SELECT A4, READ BINARY B0, AUTHENTICATE 88.' },
   { n: '04', name: 'sim-vault process', note: 'The key lives in its own Xous process. The shell lends it one memory page per command and never holds the key.' },
-  { n: '03', name: 'Milenage', note: '3GPP TS 35.206: f1, f1*, f2–f5, f5*, all on the chip\'s hardware AES-128 engine.' },
+  { n: '03', name: 'Milenage', note: '3GPP TS 35.206: f1, f1*, f2–f5, f5*, on the CPU\'s AES instructions (RISC-V Zkn). sim aes-check times them against software AES.' },
   { n: '02', name: 'Xous microkernel', note: 'Open Rust microkernel. The MMU keeps each server in its own address space.' },
-  { n: '01', name: 'Baochip-1x silicon', note: 'RISC-V, AES, TRNG, ReRAM, four BIO pin-processors. Design published down to the RTL.' },
+  { n: '01', name: 'Baochip-1x silicon', note: 'RISC-V with AES instructions, TRNG, keystore, ReRAM, four BIO pin-processors. Design published down to the RTL.' },
 ] as const
 
 /** The five checks inside every AUTHENTICATE, in the order the chip runs them. */
@@ -168,7 +204,7 @@ export const CHECKS = [
   { k: 'Challenge', d: 'RAND (16 bytes) and AUTN arrive from the network.' },
   { k: 'Unmask SQN', d: 'AK = f5(K, RAND); the sequence number is unmasked with it.' },
   { k: 'Our network?', d: 'XMAC = f1(K, SQN, RAND, AMF). Must equal MAC, else 98 62.' },
-  { k: 'Fresh?', d: 'SQN must be newer than the highest seen, else DC (AUTS).' },
+  { k: 'Fresh?', d: 'SQN must be strictly higher than the last accepted, else DC (AUTS). Simplified: one counter, not the TS 33.102 Annex C array.' },
   { k: 'Answer', d: 'RES = f2, CK = f3, IK = f4. Reply DB 08 <RES> …' },
 ] as const
 
@@ -184,7 +220,7 @@ export const SCENARIOS: {
 
 export const LIFECYCLE = [
   { k: 'Born', d: 'The chip\'s hardware random generator makes a fresh 128-bit key. It is saved only wrapped by the chip\'s own key.' },
-  { k: 'Sealed', d: 'The key leaves only encrypted with the operator\'s transport key (AES), plus its fingerprint.' },
+  { k: 'Sealed', d: 'The key leaves only encrypted with a transport key (AES), plus its fingerprint. In this demo that transport key is a public constant; a real operator agrees one per batch with the issuer.' },
   { k: 'Installed', d: 'The network unseals it, checks the fingerprint matches, and keeps it in its authentication centre.' },
   { k: 'Proven', d: 'A login with the new key succeeds; the old key is now refused.' },
   { k: 'Retired', d: 'The saved copy is wiped and the SIM is blank again, ready for the next card.' },
@@ -202,7 +238,7 @@ export const WHY = [
   ['Check the chip you hold is that design', 'Not possible', 'Package built for IRIS infrared inspection'],
   ['Know what software touches the key', 'Closed OS and applet', 'Xous, an open Rust microkernel, plus this repo'],
   ['A real random source for keys', 'Inside the black box', 'On-chip TRNG, readable by our code'],
-  ['Fast, standard crypto', 'Inside the black box', 'On-chip AES engine'],
+  ['Fast, standard crypto', 'Inside the black box', 'AES instructions in the CPU (RISC-V Zkn)'],
   ['Keep the key from code that parses outside messages', 'Vendor\'s claim', 'MMU, one process per Xous server'],
   ['Speak the SIM wire\'s exact timing', 'Fixed hardware', 'BIO: four programmable I/O processors'],
 ] as const
@@ -258,12 +294,13 @@ export const QUICKSTART = [
 ] as const
 
 export const LIMITS = [
-  ['Developer-mode board', 'At boot the key is the public 3GPP test value. sim provision replaces it with a key the chip makes itself.'],
-  ['Demo transport key', 'The key that seals a new SIM key is public in the repo, so here it protects nothing. A real operator loads its own.'],
+  ['Developer mode: the holder can read the key', 'Our board accepts any image signed with Baochip\'s public developer key, so whoever holds it can reflash it and read the keys. The fix: firmware signed with the operator\'s own keys, then lockdown, so other images find the keys erased.'],
+  ['Demo transport key', 'The key that seals a new SIM key (OpenSIM-demo-KT1) is compiled into the firmware and public in the repo, so here it protects nothing. A real operator agrees one per batch with the SIM issuer, or derives it with a key agreement (ECDH).'],
+  ['Simplified replay check', 'One counter: the SQN must be strictly higher than the last accepted. Real SIMs keep the TS 33.102 Annex C array, which tolerates slightly out-of-order challenges.'],
   ['App slots, not hardware key slots', 'The key survives power-off wrapped by the chip, but the dev board\'s root secret is not locked down.'],
   ['One board', 'Every "new SIM" on the bench is the same Dabao, retired and issued again.'],
   ['Two processes, one CPU', 'The MMU keeps the key from other software on the chip; it does not stop physical attacks.'],
-  ['USB, not the SIM wire', 'The same commands a phone sends over the SIM contacts arrive over USB serial for now.'],
+  ['USB, not the SIM wire', 'A Raspberry Pi stands in for the phone and the network, sending the same commands over USB serial. A modem can\'t use it until the ISO 7816 contacts are done.'],
   ['Test network only', 'MCC/MNC 001/01. Not certified for public operators. Inspectable is not unhackable.'],
 ] as const
 

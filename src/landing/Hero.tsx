@@ -296,8 +296,8 @@ export function Hero() {
             <Scramble text="REIMAGINED." delay={1.35} />
           </h1>
           <p className="hero-fade body-m mt-6 max-w-[34ch] hidden md:block">
-            Open SIM runs a SIM's whole job on a chip whose design is public.
-            Open code, open key handling, nothing sealed.
+            Open SIM runs a SIM's authentication on a chip whose design is public.
+            Open code, open key handling, a key born in the chip.
           </p>
         </div>
 

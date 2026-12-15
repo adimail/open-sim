@@ -4,7 +4,7 @@ import { gsap, reducedMotion, SCRUB } from '../lib/scroll'
 import { Scramble } from '../components/Type'
 
 /**
- * Chapter 9. Each phase is stamped in: a rough stencil word that arrives spread wide, like the
+ * Chapter 10. Each phase is stamped in: a rough stencil word that arrives spread wide, like the
  * reference's "T A X E S", and pulls together as it crosses the screen.
  */
 export function Roadmap() {
@@ -26,7 +26,7 @@ export function Roadmap() {
     <section ref={root} id="roadmap" className="relative px-[var(--pad)] py-[18svh]">
       <div className="flex flex-wrap justify-between items-end gap-6 mb-[8svh]">
         <h2 className="loud loud-l loud-narrow">What comes <span className="serif normal-case font-normal tracking-normal">next.</span></h2>
-        <Scramble as="span" className="label text-mute" text="009 — ROADMAP" />
+        <Scramble as="span" className="label text-mute" text="010 — ROADMAP" />
       </div>
       <ol>
         {ROADMAP.map((r, i) => (

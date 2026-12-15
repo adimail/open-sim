@@ -9,7 +9,7 @@ const SWAP: Record<string, string> = { O: '0', A: '∆', C: '¢', B: 'ß' }
 const LINE = 'NO BLACK BOX'
 
 /**
- * Chapter 10. The paper goes dark, as the reference ends: a stamped label in a black box, then one
+ * Chapter 11. The paper goes dark, as the reference ends: a stamped label in a black box, then one
  * grey sentence with a redaction bar under it, and the two ways in.
  */
 export function Finale() {
