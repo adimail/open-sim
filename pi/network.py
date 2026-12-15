@@ -34,6 +34,15 @@ def fingerprint(key: bytes) -> str:
     return _aes_ecb(key, bytes(16))[:3].hex()
 
 
+def seal(block: bytes, transport_key: bytes = DEMO_TRANSPORT_KEY) -> bytes:
+    """AES_KT(block): one 16-byte value (a key or OPc) sealed for the operator, as the chip seals Ki."""
+    return _aes_ecb(transport_key, block)
+
+
+def open_sealed(sealed: bytes, transport_key: bytes = DEMO_TRANSPORT_KEY) -> bytes:
+    return _aes_ecb(transport_key, sealed, decrypt=True)
+
+
 class ProvisionError(Exception):
     pass
 
@@ -67,9 +76,11 @@ class Challenge:
 
 
 class Network:
-    def __init__(self, k: bytes = TEST_K, op: bytes = TEST_OP, sqn: int = 0):
-        self.m = Milenage(k, op=op)
+    def __init__(self, k: bytes = TEST_K, op: bytes = TEST_OP, sqn: int = 0, opc: bytes = None):
+        self.m = Milenage(k, opc=opc) if opc is not None else Milenage(k, op=op)
         self.k_fp = fingerprint(k)
+        self.op = None if opc is not None else op  # public operator constant (unknown if built from OPc)
+        self.sealed_k = seal(k)  # the only form in which K may leave the station (see core.py)
         self.sqn = sqn  # last SQN we used for this subscriber
 
     @classmethod

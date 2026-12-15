@@ -8,6 +8,7 @@ The secret key never appears here: only its fingerprint.
 """
 import argparse
 import os
+import platform
 import json
 import threading
 import time
@@ -19,10 +20,14 @@ from flask import Flask, Response, jsonify, render_template, request
 from glassbox import steps
 from login import Demo
 from network import Network
-from sim_link import SimLink, SimError, dashboard_port, port_exists, resolve_port
+from sim_link import SimLink, SimError, dashboard_port, port_exists, resolve_port, usb_serial_ports
 from station import Station, StationError
 from trace import decode
 from walkthrough import Walkthrough
+from bench_setup import Setup, SetupError
+import simi
+
+HOST_OS = {"Darwin": "macOS"}.get(platform.system(), platform.system())
 
 HERE = Path(__file__).resolve().parent
 
@@ -55,6 +60,8 @@ class Board:
         self.wt = None
         self.station = Station(HERE / "data" / ("subscribers-simulated.json" if fake else "subscribers.json"))
         self.station.port, self.station.simulated = self.port, fake
+        self.setup = Setup(HERE / "data" / ("setup-simulated.json" if fake else "setup.json"))
+        self.station.plmn = self.setup.plmn
         self.screen = None  # last `sim screen` readback: {state, text, t}
         self.sim_t = None  # when self.sim was last read from the chip
         self.lock = threading.Lock()
@@ -236,6 +243,46 @@ class Board:
                 self.sim, self.sim_t = dict(self.station.sim), round(time.time() * 1000)
             return dict(station=v, wire=self.wire(), screen=self.screen)
 
+    # ---- 00 setup ----
+    def setup_call(self, fn, *args) -> dict:
+        with self.lock:
+            try:
+                out = fn(*args) or {}
+            except SetupError as e:
+                return dict(error=str(e), setup=self.setup.view())
+            self.station.plmn = self.setup.plmn
+            return dict(out, setup=self.setup.view(), station=self.station.view(self.demo))
+
+    def computer_check(self) -> dict:
+        """Any computer: one timed `sim info` from this machine, and what it sees on USB."""
+        with self.lock:
+            if not self.demo:
+                return dict(error=self.error or "No SIM connected: plug in the Dabao, then check again.",
+                            setup=self.setup.view())
+            try:
+                t0 = time.perf_counter()
+                reply = self.link.info()
+                ms = (time.perf_counter() - t0) * 1000
+            except (SimError, serial.SerialException, OSError) as e:
+                return dict(self._lost(e), setup=self.setup.view())
+            port = self.link.port if self.fake else resolve_port(self.port)
+            self.setup.set_computer(dict(os=HOST_OS, python=platform.python_version(), port=port,
+                                         ports=usb_serial_ports() or [port], reply=reply[:64], rtt_ms=round(ms, 1),
+                                         ok=reply.startswith("IMSI"), simulated=self.fake))
+            return dict(setup=self.setup.view(), wire=self.wire())
+
+    def core_call(self, fn, *args) -> dict:
+        """Like st_call, for an action that also returns its own result (the record, the checks)."""
+        out = {}
+
+        def call(demo, *a):
+            out.update(fn(demo, *a))
+            return self.station.view(demo)
+        r = self.st_call(call, *args)
+        if "error" not in r:
+            r.update(out)
+        return r
+
     def wire(self) -> list:
         # Called by /api/events and /api/state WITHOUT the lock, while a command thread may be
         # appending to the deque or _close() setting self.link to None: read the link once, and
@@ -266,7 +313,7 @@ class Board:
         return dict(connected=self.demo is not None, connecting=self.connecting, port=self.port,
                     error=None if self.connecting else self.error, simulated=self.fake,
                     port_present=present, screen=self.screen, sim_t=self.sim_t,
-                    station=self.station.view(self.demo),
+                    station=self.station.view(self.demo), setup=self.setup.view(),
                     wire=self.wire(),
                     sim=self.sim, stats=self.stats, net_sqn=self.net.sqn, net_fp=self.net.k_fp, idle_steps=steps(None),
                     last=self.last)
@@ -319,9 +366,30 @@ def create_app(board: Board) -> Flask:
     def st_detect():
         return jsonify(board.st_call(board.station.detect))
 
+    @app.post("/api/simi")
+    def simi_ask():
+        """Simi, the helper: the question and where the user is go to OpenAI; never a key."""
+        body = request.get_json(silent=True) or {}
+        st = board.station.view(board.demo)
+        sim = st["sim"] or {}
+        su = board.setup.view()
+        context = dict(page=str(body.get("page", ""))[:40], board_connected=board.demo is not None, simulated=board.fake,
+                       setup_done=su["done"], setup_ready=su["ready"],
+                       network=dict(core=su["network"]["core"], mcc=su["network"]["mcc"], mnc=su["network"]["mnc"]),
+                       software_systems=len(su["systems"]),
+                       sim_on_bench=dict(step_done=st["stage"], of=5, label=sim.get("label"), key_origin=sim.get("key")) if sim else None,
+                       sims_issued=len(st["rows"]))
+        try:
+            return jsonify(answer=simi.ask(simi.load_key(HERE / "data"), body.get("messages"), context))
+        except simi.SimiError as e:
+            return jsonify(error=str(e))
+
     @app.post("/api/station/register")
     def st_register():
         label = (request.get_json(silent=True) or {}).get("label", "")
+        if not board.setup.ready:  # the IMSI is built from the network chosen in Setup
+            return jsonify(error="Finish Setup first (Computer and Network): the network code becomes part of this SIM's number.",
+                           setup=board.setup.view())
         return jsonify(board.st_call(board.station.register, label))
 
     @app.post("/api/station/verify/start")
@@ -335,6 +403,59 @@ def create_app(board: Board) -> Flask:
     @app.post("/api/station/retire/<imsi>")
     def st_retire(imsi):
         return jsonify(board.st_call(board.station.retire, imsi))
+
+    # ---- 5. connect to a network core: the record carries the key only sealed (core.py)
+    def _core_args():
+        b = request.get_json(silent=True) or {}
+        return str(b.get("core", "")), str(b.get("op_kind", "opc"))
+
+    def _net():
+        n = board.setup.network
+        return n["core"], n["op_kind"], n["mcc"], n["mnc"]
+
+    @app.post("/api/core/record")
+    def core_record():
+        return jsonify(board.core_call(board.station.core_record, *_net()))
+
+    @app.post("/api/deliver/run")
+    def deliver_run():
+        return jsonify(board.core_call(board.station.connect, board.setup, board.fake))
+
+    # ---- 00 setup: computer, network, software (bench_setup.py)
+    @app.post("/api/setup/computer/check")
+    def setup_computer():
+        return jsonify(board.computer_check())
+
+    @app.post("/api/setup/network")
+    def setup_network():
+        b = request.get_json(silent=True) or {}
+        return jsonify(board.setup_call(board.setup.set_network, str(b.get("core", "")), str(b.get("mcc", "")),
+                                        str(b.get("mnc", "")), str(b.get("op_kind", ""))))
+
+    @app.post("/api/setup/systems")
+    def setup_add_system():
+        b = request.get_json(silent=True) or {}
+        f = b.get("fields") if isinstance(b.get("fields"), list) else []
+
+        def add():
+            s = board.setup.add_system(str(b.get("name", "")), str(b.get("kind", "")), str(b.get("delivery", "")),
+                                       str(b.get("url", "")), [str(x) for x in f])
+            return dict(secret=s["secret"], added=s["id"])  # the webhook secret is shown once, here
+        return jsonify(board.setup_call(add))
+
+    @app.post("/api/setup/systems/<sid>/delete")
+    def setup_remove_system(sid):
+        return jsonify(board.setup_call(board.setup.remove_system, sid))
+
+    @app.post("/api/setup/systems/<sid>/test")
+    def setup_test_system(sid):
+        def test():
+            s = board.setup.system(sid)
+            sample = dict(imsi=board.setup.plmn.ljust(15, "0"),
+                          label="Test event", fingerprint="000000", key_origin="sample", result="PASSED 4/4",
+                          core="PASSED 2/2", issued="sample", chip_counts="sample")
+            return dict(test=board.setup.deliver(s, sample, "test", board.fake))
+        return jsonify(board.setup_call(test))
 
     @app.post("/api/wt/prepare/<name>")
     def wt_prepare(name):

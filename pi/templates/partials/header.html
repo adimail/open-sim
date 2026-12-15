@@ -1,9 +1,47 @@
-<header>
-  <div class="brand"><b>OPEN SIM</b><span>Bench 001</span></div>
-  <nav><button data-view="bench" class="on">Bench</button><button data-view="subs">Subscribers</button></nav>
-  <div class="hdr-right">
-    <span id="simstamp" class="simstamp" hidden title="No board: a Python model of the SIM answers. Never record the demo in this mode.">SIMULATED SIM</span>
-    <button id="trace-toggle" class="tgl" aria-pressed="false" title="Every line sent to the chip and every reply, with timings">Wire log</button>
-    <span id="link"><span class="led"></span>no link</span>
+<!-- app shell: brand + top bar (collapse, page title, search, actions) + sidebar (sections, live status) -->
+<div class="brandbox">
+  <span class="stag-mark" role="img" aria-label="Open SIM"></span>
+  <div class="brand-txt"><b>Open SIM</b><span>Bench 001</span></div>
+</div>
+<div class="topbar">
+  <button class="iconbtn collapse" id="collapse" aria-label="Collapse sidebar" title="Collapse sidebar"><svg viewBox="0 0 20 20" aria-hidden="true"><rect x="3" y="4" width="14" height="12" rx="2"/><path d="M8 4v12"/></svg></button>
+  <span class="wordmark">OPEN SIM</span>
+  <div class="ttl"><span class="crumb" id="crumb">Bench 001</span><h2 id="pagetitle">Overview</h2></div>
+  <button class="searchbtn" id="search-open" aria-label="Search or jump to (Ctrl K)"><svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="9" cy="9" r="5.5"/><path d="M13 13l4 4"/></svg><span>Search or jump to…</span><kbd>Ctrl K</kbd></button>
+  <div class="top-actions">
+    <div id="link-top" class="pill-st"></div>
+    <button id="trace-toggle" class="tgl" aria-pressed="false" title="Every line sent to the chip and every reply, with timings"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M3 6h14M3 10h10M3 14h12"/></svg>Wire log</button>
   </div>
-</header>
+</div>
+<aside class="side">
+  <nav aria-label="Main">
+    <button data-view="home" title="Overview"><svg viewBox="0 0 20 20" aria-hidden="true"><rect x="3" y="3" width="6" height="6" rx="1.2"/><rect x="11" y="3" width="6" height="6" rx="1.2"/><rect x="3" y="11" width="6" height="6" rx="1.2"/><rect x="11" y="11" width="6" height="6" rx="1.2"/></svg><span class="lbl">Overview</span></button>
+    <p class="navsec">Workflow</p>
+    <button data-view="setup" title="Setup"><svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="10" r="2.6"/><path d="M10 2.5v2.2M10 15.3v2.2M2.5 10h2.2M15.3 10h2.2M4.7 4.7l1.6 1.6M13.7 13.7l1.6 1.6M4.7 15.3l1.6-1.6M13.7 6.3l1.6-1.6"/></svg><span class="lbl">Setup &amp; issue</span><span class="nbadge" id="setup-badge" hidden></span></button>
+    <p class="navsec">Records</p>
+    <button data-view="subs" title="Subscribers"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M3 5h14M3 10h14M3 15h9"/></svg><span class="lbl">Subscribers</span><span class="ncount" id="subs-count"></span></button>
+  </nav>
+  <div class="side-foot">
+    <div class="side-cap">This bench</div>
+    <button id="setup-chip" class="chip" hidden title="Network core, network code and connected systems. Click to change."></button>
+    <div class="side-cap">SIM link</div>
+    <div id="link" class="linkst"><span class="led"></span>no link</div>
+    <span id="simstamp" class="simstamp" hidden title="No board: a Python model of the SIM answers. Never record the demo in this mode.">Simulated SIM</span>
+  </div>
+</aside>
+<div id="toasts" class="toasts" aria-live="polite"></div>
+<div class="cmdk-bg" id="cmdk" hidden>
+  <div class="cmdk" role="dialog" aria-modal="true" aria-label="Search or jump to">
+    <input class="cmdk-in" id="cmdk-in" placeholder="Search pages, steps, SIMs…" autocomplete="off" spellcheck="false">
+    <ul class="cmdk-list" id="cmdk-list"></ul>
+    <div class="cmdk-foot"><span><kbd>↑</kbd><kbd>↓</kbd> move</span><span><kbd>Enter</kbd> open</span><span><kbd>Esc</kbd> close</span></div>
+  </div>
+</div>
+<!-- Simi: the helper. Asks the station, which asks OpenAI; the browser never holds an API key -->
+<button class="simi-fab" id="simi-open" aria-label="Ask Simi, the helper" title="Ask Simi"><span class="simi-av"><span class="stag-mark"></span></span>Ask Simi</button>
+<section class="simi" id="simi" hidden aria-label="Simi, the helper">
+  <div class="simi-head"><span class="simi-av"><span class="stag-mark"></span></span><div><b>Simi</b><small>Explains this app. Never sees keys.</small></div><button class="iconbtn" id="simi-close" aria-label="Close Simi">×</button></div>
+  <div class="simi-log" id="simi-log" aria-live="polite"></div>
+  <div class="simi-sugg" id="simi-sugg"></div>
+  <form class="simi-form" id="simi-form"><input id="simi-in" class="field" maxlength="600" placeholder="Ask about any page or step…" autocomplete="off"><button class="btn" id="simi-send">Send</button></form>
+</section>

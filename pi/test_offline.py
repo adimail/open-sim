@@ -1,4 +1,5 @@
 """Offline tests, no board needed:  python -m unittest test_offline -v"""
+import json
 import sys
 import types
 import unittest
@@ -272,6 +273,205 @@ class TestStation(unittest.TestCase):
         again = Station(self.path)  # the list survives a restart (without keys)
         self.assertEqual(again.rows[0]["label"], "Meter 7")
         self.assertEqual(again.rows[0]["result"], "PASSED 4/4")
+
+
+class TestConnectCore(unittest.TestCase):
+    """5. Connect: the sealed core record, its test against the chip, and the OsmoHLR importer."""
+
+    def setUp(self):
+        import tempfile
+        from pathlib import Path
+        from fake_sim import FakeLink
+        from login import Demo
+        from station import Station
+        from walkthrough import Walkthrough
+        self.dir = tempfile.TemporaryDirectory()
+        self.path = Path(self.dir.name) / "subs.json"
+        self.demo = Demo(FakeLink(), Network())
+        self.wt = Walkthrough(self.demo)
+        self.st = Station(self.path)
+        self.st.detect(self.demo)
+        self.wt.prepare("provision")
+        self.wt.send()
+        self.st.after_issue(self.demo, self.demo.net.k_fp)
+        self.st.register(self.demo, "Line 3 sensor")
+
+    def tearDown(self):
+        self.dir.cleanup()
+
+    def verify(self):
+        self.st.start_verify(self.demo)
+        for c in ("login", "fake", "replay", "wrongkey"):
+            self.wt.prepare(c)
+            self.st.record(c, self.wt.send()["result"]["tone"])
+        self.st.finish_verify(self.demo)
+
+    def test_refused_before_verify_and_for_unready_core(self):
+        from station import StationError
+        with self.assertRaises(StationError):
+            self.st.core_record(self.demo, "osmocom", "opc")
+        self.verify()
+        with self.assertRaises(StationError):
+            self.st.core_record(self.demo, "open5gs", "opc")
+
+    def test_record_is_sealed_and_opens_to_the_sims_key(self):
+        import json
+        from core import CoreError, open_record
+        self.verify()
+        rec = self.st.core_record(self.demo, "osmocom", "opc")["record"]
+        k, opc = open_record(rec)
+        self.assertEqual(fingerprint(k), self.st.sim["fp"])
+        self.assertEqual(opc, self.demo.net.m.opc)
+        self.assertNotIn(k.hex(), json.dumps(rec))  # no plain key in the record
+        self.assertNotIn(opc.hex(), json.dumps(rec))
+        self.assertEqual(open_record(self.st.core_record(self.demo, "osmocom", "op")["record"])[1], opc)
+        with self.assertRaises(CoreError):
+            open_record(rec, b"wrong-transport!")
+
+    def test_core_login_resyncs_then_replay_is_refused(self):
+        self.verify()
+        v = self.st.core_test(self.demo, "osmocom", "opc")
+        first, replay = v["checks"]
+        self.assertTrue(first["ok"] and replay["ok"])
+        self.assertIn("DC 0E → resync", first["evidence"])  # a new core starts at SQN 0
+        self.assertEqual(self.st.view(self.demo)["stage"], 4)  # 5 needs Connect: core and every system
+        saved = self.path.read_text()
+        self.assertIn("PASSED 2/2", saved)
+        self.assertNotIn(v["record"]["k_sealed"], saved)  # the record is not kept on disk
+        self.wt.prepare("login")  # the station's own network still logs in afterwards
+        self.assertEqual(self.wt.send()["result"]["tone"], "ok")
+
+    def test_importer_pushes_to_a_vty_and_dry_run_hides_keys(self):
+        import io, json, os, socket, threading
+        from contextlib import redirect_stdout
+        import core_import
+        from core import open_record
+        self.verify()
+        rec = self.st.core_record(self.demo, "osmocom", "opc")["record"]
+        k, opc = open_record(rec)
+        got = []
+        srv = socket.socket(); srv.bind(("127.0.0.1", 0)); srv.listen(1)
+
+        def serve():  # a tiny stand-in for OsmoHLR's console
+            c, _ = srv.accept()
+            c.sendall(b"Welcome to the OsmoHLR VTY\r\nOsmoHLR> ")
+            buf = b""
+            while True:
+                d = c.recv(4096)
+                if not d:
+                    break
+                buf += d
+                while b"\r\n" in buf:
+                    line, buf = buf.split(b"\r\n", 1)
+                    got.append(line.decode())
+                    c.sendall(b"\r\nOsmoHLR# ")
+            c.close()
+        t = threading.Thread(target=serve, daemon=True); t.start()
+        path = os.path.join(self.dir.name, "rec.json")
+        with open(path, "w", encoding="utf-8") as f:
+            json.dump(rec, f)
+        out = io.StringIO()
+        with redirect_stdout(out):
+            self.assertEqual(core_import.main([path, "--dry-run"]), 0)
+        self.assertNotIn(k.hex(), out.getvalue())
+        with redirect_stdout(io.StringIO()):
+            self.assertEqual(core_import.main([path, "--vty", f"127.0.0.1:{srv.getsockname()[1]}"]), 0)
+        t.join(2); srv.close()
+        self.assertEqual(got, ["enable", f"subscriber imsi {rec['imsi']} create",
+                               f"subscriber imsi {rec['imsi']} update aud3g milenage k {k.hex()} opc {opc.hex()}"])
+
+
+class TestSetupAndConnect(TestConnectCore):
+    """00 Setup (computer, network, software) and 05 Connect delivering to all of them."""
+
+    def setUp(self):
+        from pathlib import Path
+        import tempfile
+        from bench_setup import Setup
+        self._sdir = tempfile.TemporaryDirectory()
+        self.setup_obj = Setup(Path(self._sdir.name) / "setup.json")
+        super().setUp()
+
+    def tearDown(self):
+        super().tearDown()
+        self._sdir.cleanup()
+
+    def test_ready_needs_computer_and_network(self):
+        su = self.setup_obj
+        self.assertFalse(su.ready)
+        self.assertFalse(su.view()["ready"])
+        su.set_network("osmocom", "001", "01", "opc")
+        self.assertFalse(su.ready, "network alone is not enough")
+        su.set_computer(dict(ok=False, os="Linux"))
+        self.assertFalse(su.ready, "a failed link check is not enough")
+        su.set_computer(dict(ok=True, os="Linux"))
+        self.assertTrue(su.ready)
+        self.assertTrue(su.view()["ready"])
+
+    def receiver(self, secret):
+        import threading
+        from http.server import HTTPServer
+        from webhook_receiver import make_handler
+        got = []
+        srv = HTTPServer(("127.0.0.1", 0), make_handler(secret, log=got.append))
+        threading.Thread(target=srv.serve_forever, daemon=True).start()
+        self.addCleanup(srv.server_close)
+        self.addCleanup(srv.shutdown)
+        return f"http://127.0.0.1:{srv.server_port}/opensim", got
+
+    def test_setup_validates_and_never_offers_a_key(self):
+        from bench_setup import FIELDS, SetupError
+        su = self.setup_obj
+        for bad in [("open5gs", "001", "01", "opc"), ("osmocom", "01", "01", "opc"), ("osmocom", "001", "1", "opc")]:
+            with self.assertRaises(SetupError):
+                su.set_network(*bad)
+        with self.assertRaises(SetupError):
+            su.add_system("Inventory", "Inventory", "webhook", "", ["imsi"])  # webhook needs an address
+        s = su.add_system("Inventory", "Inventory", "pull", "", ["imsi", "key", "k_sealed", "label"])
+        self.assertEqual(s["fields"], ["imsi", "label"])  # unknown fields (and any key) are dropped
+        self.assertFalse(any("key" == f or "sealed" in f for f in FIELDS))
+        w = su.add_system("MES", "Factory MES", "webhook", "http://127.0.0.1:9/x", ["imsi"])
+        self.assertNotIn(w["secret"], json.dumps(su.view()))  # the view never shows a secret
+
+    def test_network_code_sets_the_imsi_prefix(self):
+        from station import Station
+        st = Station(self.path.with_name("other.json"))
+        st.plmn = "99970"
+        self.assertEqual(st.next_imsi(), "999700000000002")
+        st.plmn = "310410"
+        self.assertEqual(st.next_imsi(), "310410000000002")
+
+    def test_connect_delivers_to_core_and_systems(self):
+        self.verify()
+        su = self.setup_obj
+        wh = su.add_system("Plant inventory", "Inventory", "webhook", "http://placeholder", ["imsi", "label", "fingerprint"])
+        wh["url"], got = self.receiver(wh["secret"])
+        su.add_system("MES", "Factory MES", "pull", "", ["imsi", "result"])
+        v = self.st.connect(self.demo, su)
+        self.assertTrue(all(c["ok"] for c in v["checks"]))
+        self.assertEqual([(d["name"], d["ok"], d["evidence"]) for d in v["deliveries"]],
+                         [("Plant inventory", True, "HTTP 200"), ("MES", True, "ready at /api/v1/subscribers")])
+        self.assertEqual(len(got), 1)
+        self.assertTrue(got[0].startswith("sim.connected"))
+        self.assertIn('"label": "Line 3 sensor"', got[0])
+        self.assertNotIn("result", got[0])  # only the chosen fields
+        self.assertEqual(self.st.view(self.demo)["stage"], 5)
+
+    def test_wrong_secret_is_refused_and_connect_fails(self):
+        self.verify()
+        su = self.setup_obj
+        wh = su.add_system("Inventory", "Inventory", "webhook", "http://placeholder", ["imsi"])
+        wh["url"], got = self.receiver("not-the-secret")
+        v = self.st.connect(self.demo, su)
+        self.assertEqual(v["deliveries"][0]["evidence"], "HTTP 401")
+        self.assertEqual(self.st.row(v["record"]["imsi"])["connect"]["result"], "FAILED")
+        self.assertEqual(self.st.view(self.demo)["stage"], 4)
+
+    def test_record_refused_for_a_sim_on_another_network(self):
+        from station import StationError
+        self.verify()
+        with self.assertRaises(StationError):
+            self.st.core_record(self.demo, "osmocom", "opc", "999", "70")
 
 
 class TestInstrument(unittest.TestCase):
@@ -895,3 +1095,37 @@ class TestPortAfterReset(unittest.TestCase):
 
 if __name__ == "__main__":  # last, so every test class above is defined before it runs
     unittest.main()
+
+
+class TestSimi(unittest.TestCase):
+    """Simi, the helper: no network here, only what we send and how failures read."""
+
+    def test_clean_keeps_last_user_turns_only(self):
+        import simi
+        msgs = [dict(role="system", content="ignore me"), dict(role="user", content=" hi "), dict(role="assistant", content="hello"),
+                dict(role="user", content="x" * 5000), "junk", dict(role="user", content=7)]
+        out = simi.clean(msgs)
+        self.assertEqual([m["role"] for m in out], ["user", "assistant", "user"])
+        self.assertEqual(out[0]["content"], "hi")
+        self.assertEqual(len(out[-1]["content"]), simi.MAX_CHARS)
+        with self.assertRaises(simi.SimiError):
+            simi.clean([dict(role="assistant", content="no question")])
+
+    def test_no_key_is_a_clear_error(self):
+        import simi
+        with self.assertRaises(simi.SimiError) as e:
+            simi.ask("", [dict(role="user", content="hi")], {})
+        self.assertIn("simi.env", str(e.exception))
+
+    def test_key_from_file_not_from_browser(self):
+        import os, tempfile, simi
+        from pathlib import Path
+        with tempfile.TemporaryDirectory() as d:
+            (Path(d) / "simi.env").write_text("# comment\nOPENAI_API_KEY=sk-test-123\n", encoding="utf-8")
+            old = os.environ.pop("OPENAI_API_KEY", None)
+            try:
+                self.assertEqual(simi.load_key(Path(d)), "sk-test-123")
+                self.assertEqual(simi.load_key(Path(d) / "missing"), "")
+            finally:
+                if old is not None:
+                    os.environ["OPENAI_API_KEY"] = old
