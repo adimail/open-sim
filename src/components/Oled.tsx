@@ -7,7 +7,7 @@ export function Oled({ lines, tone = 'ok', className }: {
   const ref = useRef<HTMLCanvasElement>(null)
   useEffect(() => {
     const c = ref.current
-    const g = c?.getContext('2d')
+    const g = c?.getContext('2d', { willReadFrequently: true })
     if (!c || !g) return
     g.imageSmoothingEnabled = false
     g.fillStyle = '#000'

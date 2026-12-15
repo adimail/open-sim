@@ -1,70 +1,109 @@
-import { useEffect, useState } from 'react'
-import { AnimatePresence, motion } from 'motion/react'
-import { NAV, REPO } from '../lib/content'
-import { LOOP_EVENT, scrollTo, ScrollTrigger } from '../lib/scroll'
+import { useEffect, useRef, useState } from 'react'
+import { REPO, WP_TOC } from '../lib/content'
+import { Link, ROUTES, navigate } from '../lib/router'
+import { scrollTo, ScrollTrigger } from '../lib/scroll'
 import { RollText } from './RollText'
 
+/** The landing page's four sections, in order; the header counter reads 001 — 004 from these. */
+export const SECTIONS = [
+  { id: 'top', label: 'Story' },
+  { id: 'industries', label: 'Industries' },
+  { id: 'proof', label: 'Proof' },
+  { id: 'open-sim', label: 'Open SIM' },
+] as const
+
+const LEARN = WP_TOC.filter(t => ['sim', 'handshake', 'lifecycle', 'fit', 'limits'].includes(t.id))
+
+const Chevron = () => (
+  <svg width="9" height="9" viewBox="0 0 10 10" aria-hidden="true" className="nav-chev"><path d="M2 3.5 L5 6.5 L8 3.5" fill="none" stroke="currentColor" strokeWidth="1.3" /></svg>
+)
+
 /**
- * Floating pill nav. It also behaves like the SIM: every new section you reach raises the
- * sequence number (SQN). Scroll back to a section you've seen and it flags a replay,
- * exactly the check the chip runs on every challenge.
+ * Header after the reference: heavy wordmark with a two-line tagline, small uppercase links,
+ * a bracketed call to action, a hairline underneath, and a section counter below it.
  */
-export function Nav() {
-  const [active, setActive] = useState(0)
-  const [sqn, setSqn] = useState(0)
-  const [replay, setReplay] = useState<false | 'back' | 'loop'>(false)
+export function Nav({ page }: { page: 'home' | 'paper' }) {
+  const [index, setIndex] = useState(0)
+  const [open, setOpen] = useState(false)
+  const [atEnd, setAtEnd] = useState(false)
+  const menu = useRef<HTMLDivElement>(null)
+
+  // the counter follows whichever section covers the middle of the screen
+  useEffect(() => {
+    if (page !== 'home') return
+    let sts: ScrollTrigger[] = []
+    const id = requestAnimationFrame(() => {
+      sts = SECTIONS.map((s, i) => ScrollTrigger.create({
+        trigger: `#${s.id}`, start: i === SECTIONS.length - 1 ? 'top 85%' : 'top 50%', end: i === SECTIONS.length - 1 ? 'bottom top' : 'bottom 50%',
+        onToggle: st => { if (st.isActive) { setIndex(i); setAtEnd(i === SECTIONS.length - 1) } },
+      }))
+    })
+    return () => { cancelAnimationFrame(id); sts.forEach(s => s.kill()) }
+  }, [page])
 
   useEffect(() => {
-    let highest = 0, timer = 0
-    const triggers = NAV.map((n, i) => ScrollTrigger.create({
-      trigger: `#${n.id}`,
-      start: 'top 55%',
-      end: 'bottom 55%',
-      onToggle: s => {
-        if (!s.isActive) return
-        setActive(i)
-        if (i > highest) { highest = i; setSqn(i) }
-        else if (i < highest) {
-          flag('back', 1600)
-        }
-      },
-    }))
-    // the finale looped the page back to the top: the whole visit is a replay
-    const flag = (kind: 'back' | 'loop', ms: number) => {
-      setReplay(kind)
-      clearTimeout(timer)
-      timer = window.setTimeout(() => setReplay(false), ms)
-    }
-    // like the network after a sync failure, start a fresh count (resync) once the warning has shown
-    const onLoop = () => {
-      flag('loop', 3200)
-      window.setTimeout(() => { highest = 0; setSqn(0) }, 3200)
-    }
-    window.addEventListener(LOOP_EVENT, onLoop)
-    return () => { triggers.forEach(t => t.kill()); clearTimeout(timer); window.removeEventListener(LOOP_EVENT, onLoop) }
-  }, [])
+    if (!open) return
+    const close = (e: PointerEvent) => { if (!menu.current?.contains(e.target as Node)) setOpen(false) }
+    const esc = (e: KeyboardEvent) => { if (e.key === 'Escape') setOpen(false) }
+    window.addEventListener('pointerdown', close)
+    window.addEventListener('keydown', esc)
+    return () => { window.removeEventListener('pointerdown', close); window.removeEventListener('keydown', esc) }
+  }, [open])
+
+  const go = (id: string) => {
+    if (page === 'home') scrollTo(`#${id}`)
+    else { navigate(ROUTES.home); setTimeout(() => scrollTo(`#${id}`), 120) }
+  }
+  const learn = (id: string) => {
+    setOpen(false)
+    if (page === 'paper') scrollTo(`#${id}`, -110)
+    else { navigate(ROUTES.paper); setTimeout(() => scrollTo(`#${id}`, -110), 160) }
+  }
+
+  const pad = (n: number) => String(n).padStart(3, '0')
 
   return (
-    <nav className="nav" aria-label="Sections">
-      <button className="nav-mark" onClick={() => scrollTo(0)} aria-label="Back to top">
-        <svg viewBox="0 0 32 32" width="18" height="18"><path d="M8 3h12l6 6v20H8z" fill="none" stroke="currentColor" strokeWidth="2.5" /><rect x="12" y="13" width="10" height="10" rx="1.5" fill="var(--signal)" /></svg>
-      </button>
-      <div className="nav-pill">
-        {NAV.slice(1).map((n, i) => (
-          <button key={n.id} className={`group ${active === i + 1 ? 'on' : ''}`} onClick={() => scrollTo(`#${n.id}`)}>
-            {active === i + 1 && <motion.span layoutId="nav-bg" className="nav-bg" transition={{ type: 'spring', bounce: 0.2, duration: 0.5 }} />}
-            <RollText text={n.label} className="relative" />
-          </button>
-        ))}
-        <a className="nav-gh group" href={REPO} target="_blank" rel="noreferrer"><RollText text="GitHub ↗" /></a>
-      </div>
-      <div className={`nav-sqn mono ${replay ? 'bad' : ''}`}>
-        <AnimatePresence mode="wait" initial={false}>
-          <motion.span key={replay || sqn} initial={{ y: 10, opacity: 0 }} animate={{ y: 0, opacity: 1 }} exit={{ y: -10, opacity: 0 }} transition={{ duration: 0.2 }}>
-            {replay === 'loop' ? 'REPLAY · DC 0E · REFUSED' : replay ? 'REPLAY · DC' : `SQN ${String(sqn).padStart(12, '0')}`}
-          </motion.span>
-        </AnimatePresence>
-      </div>
-    </nav>
+    <>
+      <header className="site-head">
+        <div className="site-head-row">
+          <Link to={ROUTES.home} className="flex items-center gap-4" aria-label="Open SIM home">
+            <span className="wordmark">OPEN SIM</span>
+            <span className="hidden sm:block tagline">The SIM you can check,<br />not just trust.</span>
+          </Link>
+
+          <nav className="hidden lg:flex items-center gap-10" aria-label="Main">
+            {SECTIONS.slice(1, 3).map(s => (
+              <button key={s.id} className="nav-link group" onClick={() => go(s.id)}><RollText text={s.label} /></button>
+            ))}
+            <div ref={menu} className="relative">
+              <button className={`nav-link group ${open ? 'is-open' : ''}`} onClick={() => setOpen(v => !v)} aria-expanded={open} aria-haspopup="true">
+                <RollText text="Learn" /><Chevron />
+              </button>
+              <div className={`nav-menu ${open ? 'is-open' : ''}`} role="menu">
+                {LEARN.map(t => (
+                  <button key={t.id} role="menuitem" onClick={() => learn(t.id)} className="nav-menu-item">{t.t}</button>
+                ))}
+                <Link to={ROUTES.paper} onClick={() => setOpen(false)} className="nav-menu-item nav-menu-all">Read the whitepaper →</Link>
+              </div>
+            </div>
+          </nav>
+
+          <div className="flex items-center gap-8">
+            <Link to={ROUTES.paper} className={`nav-link group hidden sm:inline-flex ${page === 'paper' ? 'is-active' : ''}`}><RollText text="Whitepaper" /></Link>
+            <a href={REPO} target="_blank" rel="noreferrer" className="nav-cta group">[ <RollText text="GitHub" /> ]</a>
+          </div>
+        </div>
+        <div className="site-head-sub">
+          <span className="mono">{page === 'home' ? <>{pad(index + 1)} — {pad(SECTIONS.length)}</> : <>Whitepaper — v1</>}</span>
+        </div>
+      </header>
+
+      {page === 'home' && (
+        <button className={`scroll-cue group ${atEnd ? 'is-gone' : ''}`} onClick={() => go(SECTIONS[Math.min(index + 1, SECTIONS.length - 1)].id)}>
+          <svg width="14" height="16" viewBox="0 0 14 16" aria-hidden="true"><path d="M7 1 V14 M2 9 L7 14 L12 9" fill="none" stroke="currentColor" strokeWidth="1.4" /></svg>
+          <span>{index === 0 ? 'Discover more' : 'Scroll'}</span>
+        </button>
+      )}
+    </>
   )
 }

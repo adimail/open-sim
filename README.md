@@ -10,10 +10,16 @@ bun run build    # static site in dist/
 
 **Stack:** Vite · React · TypeScript · Tailwind v4 · three.js (React Three Fiber) · GSAP ScrollTrigger · Lenis · Motion.
 
+Two pages: the landing page (`/`, four sections) and the whitepaper (`/how-it-works`).
+
 | Path | What |
 |---|---|
-| `src/lib/content.ts` | Every fact and number on the page, in one place |
-| `src/lib/scroll.ts` | Lenis + ScrollTrigger, and the fog → ink theme switch |
-| `src/three/Monument.tsx` | Hero: a SIM card of ~60k points that blows apart on scroll |
-| `src/sections/` | One file per section: Hero, Problem, Stack (exploded chip), System, Handshake, Verdicts, Lifecycle, Usage, Proof, Footer |
-| `src/components/` | Nav (with the SQN / replay counter), Reveal, Scramble, Oled (a real 128×64 1-bit render) |
+| `src/lib/content.ts` | Every fact and line of copy on both pages, in one place |
+| `src/lib/scroll.ts`, `src/lib/router.tsx` | Lenis + ScrollTrigger; a two-route client router |
+| `src/three/SimMorph.tsx` | 001: one particle cloud that morphs SIM card → sealed box → opened layers → key core → shield |
+| `src/landing/` | Story (001), Industries with animated use-case scenes (002), Proof (003) |
+| `src/components/OpenSimMark.tsx` | 004, the page end: "OPEN SIM" in particles that fly out of a SIM card |
+| `src/components/Nav.tsx` | Header with the 001 — 004 section counter and the Learn menu |
+| `src/whitepaper/` | The long read, its diagrams and tables |
+
+Static hosting must serve `index.html` for `/how-it-works` (SPA fallback).
