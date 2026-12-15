@@ -125,6 +125,10 @@ impl<P: Platform> Vault<P> {
         if args == "provision" {
             return self.provision();
         }
+        if args == "aes-check" {
+            // which AES Milenage runs on, timed in this process (no key involved)
+            return super::aes_check::run();
+        }
         let before = (self.usim.imsi().to_string(), self.usim.sqn_ms());
         let mut reply = self.usim.handle_command(args);
         // Same first-word match as Usim::handle_command: `test-key <anything>` also retires.

@@ -38,6 +38,12 @@ pub fn screen_message(args: &str, reply: &str) -> Option<String> {
             Some(format!("IMSI SET {}", &imsi[imsi.len().saturating_sub(10)..]))
         }
         ("test-key", "OK") => Some("TEST KEY ACTIVE".to_string()),
+        ("aes-check", r) if r.starts_with("AES HW ") => Some(if r.contains("FAIL") {
+            "AES CHECK FAILED".to_string()
+        } else {
+            let x = r.split_whitespace().find(|w| w.starts_with('x') && w.len() > 1)?;
+            format!("AES ON CHIP {} FASTER", x)
+        }),
         ("summary", r) if r.starts_with("S ") => {
             let blocked: u32 = field("MAC")?.parse::<u32>().ok()? + field("REPLAY")?.parse::<u32>().ok()?;
             Some(format!("TESTED OK:{} BLOCKED:{}", field("OK")?, blocked))

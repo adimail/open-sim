@@ -709,6 +709,9 @@ mod tests {
         assert_eq!(m("imsi 001010000000002", "OK").as_deref(), Some("IMSI SET 0000000002"));
         assert_eq!(m("imsi 12", "ERR imsi must be 15 digits"), None);
         assert_eq!(m("test-key", "OK").as_deref(), Some("TEST KEY ACTIVE"));
+        let aes = "AES HW aes::zkn::Aes128 20000 blk 30 ms | SW aes::soft::Aes128Soft 20000 blk 400 ms | x13.3 | FIPS197 ok | SAME ok | TS1 RES a54211d5e3ba50bf ok";
+        assert_eq!(m("aes-check", aes).as_deref(), Some("AES ON CHIP x13.3 FASTER"));
+        assert_eq!(m("aes-check", &aes.replace("SAME ok", "SAME FAIL")).as_deref(), Some("AES CHECK FAILED"));
         assert_eq!(m("reset-sqn", "OK"), None);
         assert_eq!(m("summary", "S OK 1 MAC 2 REPLAY 1").as_deref(), Some("TESTED OK:1 BLOCKED:3"));
         assert_eq!(m("provision", "PROV KI_FP 3f9a1c SEALED 00").as_deref(), Some("NEW KEY 3f9a1c MADE IN CHIP"));

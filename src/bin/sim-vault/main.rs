@@ -7,6 +7,8 @@
 //!
 //! The SIM logic itself is in the pure, host-tested modules shared with the shell's tree.
 
+#[path = "../../cmds/sim_cmd/aes_check.rs"]
+mod aes_check;
 #[path = "../../cmds/sim_cmd/keys.rs"]
 mod keys;
 #[path = "../../cmds/sim_cmd/milenage.rs"]

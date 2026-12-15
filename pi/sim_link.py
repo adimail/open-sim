@@ -16,7 +16,7 @@ from collections import deque
 import serial
 
 PACE_S = 0.002  # gap between characters; 2 ms is proven over 70+ long lines
-REPLY_PREFIXES = ("R ", "OK", "ERR", "IMSI ", "PROV ", "S ", "SCREEN ", "T ", "sim [")  # "sim [": usage line
+REPLY_PREFIXES = ("R ", "OK", "ERR", "IMSI ", "PROV ", "S ", "SCREEN ", "T ", "AES ", "sim [")  # "sim [": usage line
 # (an unknown command on older firmware): answer at once instead of a 5 s timeout
 
 
