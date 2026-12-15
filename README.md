@@ -12,6 +12,7 @@
   <img alt="RISC-V" src="https://img.shields.io/badge/RISC--V-RV32IMAC%20·%20350%20MHz-283272?style=flat-square">
   <a href="https://github.com/betrusted-io/xous-core"><img alt="OS: Xous" src="https://img.shields.io/badge/OS-Xous%20microkernel-6d3fd6?style=flat-square"></a>
   <img alt="Rust" src="https://img.shields.io/badge/firmware-Rust-b7410e?style=flat-square&logo=rust&logoColor=white">
+  <a href="LICENSE"><img alt="License: MIT" src="https://img.shields.io/badge/license-MIT-0d0d0d?style=flat-square"></a>
   <br>
   <img alt="3GPP Milenage" src="https://img.shields.io/badge/3GPP-TS%2035.206%20Milenage-d0359b?style=flat-square">
   <img alt="Test Set 1" src="https://img.shields.io/badge/TS%2035.208%20Test%20Set%201-exact%20match-2e7d32?style=flat-square">
@@ -292,3 +293,7 @@ Never update boot1; never run `lockdown`, `ifr`, `boardtype` or `altboot`; never
 ## Credits
 
 Built for the **CrossBar Dabao Open Hardware hackathon**, on the [Baochip-1x](https://github.com/betrusted-io/xous-core/blob/main/README-baochip.md) and [Xous](https://github.com/betrusted-io/xous-core) by bunnie and the betrusted team. Prior art: [onomondo-uicc](https://github.com/onomondo/onomondo-uicc), [SIMtrace2](https://osmocom.org/projects/simtrace2), esp32-euicc. Specs: 3GPP TS 35.206 / 35.207 / 35.208 (Milenage), TS 31.102 (USIM), TS 33.102 (3G security).
+
+## License
+
+[MIT](LICENSE). Firmware, bench and docs are free to use, change and share.
