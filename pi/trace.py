@@ -22,7 +22,6 @@ COMMANDS = {
     "test-key": "back to the public 3GPP test key",
     "summary": "ask for the SIM's own counts",
     "screen": "read back what the SIM's screen shows",
-    "reset-sqn": "reset the replay counter (demo helper)",
     "trace": "ask the SIM what it checked in the last challenge",
 }
 
@@ -33,6 +32,8 @@ def decode(direction: str, text: str) -> str:
         p = t.split(None, 2)
         if len(p) < 2 or p[0] != "sim":
             return ""
+        if p[1] == "admin":
+            return "admin unlock: answer the challenge (one command)" if len(p) > 2 else "admin unlock: ask for a challenge"
         if p[1] == "imsi":
             return "write subscriber number " + (p[2] if len(p) > 2 else "")
         if p[1] != "apdu":
@@ -61,6 +62,8 @@ def decode(direction: str, text: str) -> str:
         return SW.get(sw, "status " + sw)
     if t.startswith("IMSI "):
         return "identity, key fingerprint, highest accepted counter"
+    if t.startswith("ADM CHALLENGE"):
+        return "challenge: answer with it encrypted under the operator's transport key"
     if t.startswith("PROV "):
         return "new key: fingerprint + sealed copy (never the key)"
     if t == "T NONE":

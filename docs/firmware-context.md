@@ -287,10 +287,20 @@ One line in, exactly one line out, uppercase hex. The Pi ignores lines that are 
 | `sim info` | `IMSI 001010000000001 KI_FP 7d2ed9 SQN 000000000003 KEY test SAVED no VAULT 2 SHELL 1` |
 | `sim detect` | same as `info`; OLED shows `SIM READY KEY <fp>` |
 | `sim apdu <hex>` | `R <data> <SW>` or `R <SW>`; spaces in the hex are allowed |
-| `sim reset-sqn` | `OK` |
-| `sim provision` | `PROV KI_FP <6 hex> SEALED <32 hex>`, or `ERR trng` / `ERR trng stuck` |
-| `sim test-key` | `OK` (retire: public test key, wiped slots) |
-| `sim imsi <15 digits>` | `OK` or `ERR imsi must be 15 digits` |
+| `sim admin` | `ADM CHALLENGE <32 hex>`: a fresh random challenge from the TRNG |
+| `sim admin <32 hex>` | `OK`: the answer is kept for the **very next** command, which runs only if the answer is `keys::admin_answer(KT, challenge, that exact command)` (CBC-MAC under the transport key). Wrong answer or another command → `ERR admin refused`. Each challenge answers once |
+| `sim provision` | admin. `PROV KI_FP <6 hex> SEALED <32 hex>`, or `ERR trng` / `ERR trng stuck`; without the unlock `ERR admin required` |
+| `sim test-key` | admin. `OK` (retire: public test key, wiped slots) |
+| `sim imsi <15 digits>` | admin. `OK` or `ERR imsi must be 15 digits` |
+
+`sim reset-sqn` was removed: it let anyone on USB turn replay protection off, permanently. The saved
+header now rotates over 8 RRAM slots (1002–1009) and carries a MAC under a key derived from Ki
+(`persist.rs`). The ring is always full (8 consecutive saves); anything else restores nothing.
+A version 1 header (slot 1000, CRC only) is never trusted: after flashing this firmware, a SIM saved
+by the old firmware starts on the test key and needs a new key once.
+
+The transport key is the public demo key, so today the admin unlock guards against mistakes and
+casual misuse, not against someone who reads this repo. A real operator loads its own KT.
 | `sim summary` | `S OK <n> MAC <n> REPLAY <n>` (since the current key) |
 | `sim trace` | `T MAC OK\|BAD SQN_RX <hex>\|- SQN_HI <hex> RESULT ACCEPT\|FAKE\|REPLAY`, or `T NONE` |
 | `sim screen` | `SCREEN DRAWN\|NOPANEL <text>` or `SCREEN NONE -` (answered by the shell) |

@@ -1,0 +1,23 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Open SIM · Log in</title>
+<link rel="icon" type="image/png" sizes="96x96" href="{{ url_for('static', filename='img/favicon-96.png') }}">
+<link rel="stylesheet" href="{{ url_for('static', filename='css/bench.css') }}">
+</head>
+<body class="loginpage">
+<main class="login">
+  <div class="login-brand"><span class="stag-mark" aria-hidden="true"></span><span class="wordmark">OPEN SIM</span></div>
+  <h1>Log in to this station</h1>
+  <p class="note">The password is printed in the station's terminal when it starts, and kept in <span class="mono">pi/data/access.json</span>.</p>
+  <form method="post" action="/login">
+    <label for="password">Password</label>
+    <input class="field" id="password" name="password" type="password" autocomplete="current-password" autofocus required>
+    {% if error %}<p class="login-err" role="alert">{{ error }}</p>{% endif %}
+    <button class="btn" type="submit">Log in</button>
+  </form>
+</main>
+</body>
+</html>

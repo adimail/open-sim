@@ -871,3 +871,14 @@ body > main.subs, .subs, .setup, .home { margin: 0; justify-self: start; }
 .wordmark { font-family: "Space Mono", var(--mono); font-weight: 700; font-size: 17px; letter-spacing: .06em; color: var(--carbon); white-space: nowrap;
             padding-right: 18px; border-right: 1px solid var(--line); line-height: 26px; }
 @media (max-width: 700px) { .wordmark { display: none; } }
+/* ---------- login ---------- */
+body.loginpage { display: grid; place-items: center; grid-template-columns: 1fr; grid-template-rows: 1fr; grid-template-areas: none; min-height: 100%; overflow: auto; padding: 24px; }
+.login { width: min(400px, 100%); background: var(--panel); border: 1px solid var(--line); border-radius: var(--r-lg); box-shadow: var(--shadow-lg); padding: 32px; }
+.login-brand { display: flex; align-items: center; gap: 12px; margin-bottom: 24px; }
+.login-brand .wordmark { border: 0; padding: 0; }
+.login h1 { font-size: 26px; line-height: 1.15; margin: 0 0 8px; letter-spacing: -.015em; }
+.login form { display: grid; gap: 8px; margin-top: 20px; }
+.login label { font-size: 14px; font-weight: 600; color: var(--ink2); }
+.login .field { width: 100%; }
+.login .btn { margin-top: 8px; }
+.login-err { margin: 0; color: var(--red-ink); font-size: 14px; }

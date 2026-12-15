@@ -4,11 +4,13 @@
 //! Protocol (NEXT-STEPS.md B1), one line in, one line out:
 //!   `sim info`         -> `IMSI <imsi> KI_FP <kcv 6 hex> SQN <12 hex> KEY <test|chip>`
 //!   `sim apdu <hex>`   -> `R <data hex> <SW>` or `R <SW>` (hex is uppercase, spaces in input ok)
-//!   `sim reset-sqn`    -> `OK`
-//!   `sim provision`    -> `PROV KI_FP <kcv> SEALED <32 hex>` (the TRNG words come from sim_cmd.rs)
-//!   `sim test-key`     -> `OK` (back to the public Test Set 1 key, IMSI and counters)
+//!   `sim admin`        -> `ADM CHALLENGE <32 hex>`; `sim admin <32 hex>` -> `OK`. The very next
+//!                         command runs only if the answer is keys::admin_answer(KT, challenge,
+//!                         that exact command) (vault.rs). Admin commands:
+//!   `sim provision`    -> `PROV KI_FP <kcv> SEALED <32 hex>` (admin; the key comes from the TRNG)
+//!   `sim test-key`     -> `OK` (admin; back to the public Test Set 1 key, IMSI and counters)
 //!   `sim detect`       -> same line as `sim info`; also tells the OLED "SIM READY"
-//!   `sim imsi <15 digits>` -> `OK`: the station writes the subscriber number
+//!   `sim imsi <15 digits>` -> `OK`: the station writes the subscriber number (admin)
 //!   `sim summary`      -> `S OK <n> MAC <n> REPLAY <n>`: the SIM's own counts since the current key
 //!   `sim trace`        -> `T MAC OK|BAD SQN_RX <hex>|- SQN_HI <hex> RESULT ACCEPT|FAKE|REPLAY`
 //!   `sim screen`       -> `SCREEN <DRAWN|NOPANEL|NONE> <text>`: what the SIM last put on its OLED
@@ -72,7 +74,7 @@ pub const SW_CLA: u16 = 0x6E00;
 
 const HEX: &[u8; 16] = b"0123456789ABCDEF";
 
-pub const USAGE: &str = "sim [info|detect|apdu <hex>|reset-sqn|provision|test-key|imsi <15 digits>|summary|screen|trace]";
+pub const USAGE: &str = "sim [info|detect|apdu <hex>|admin [<answer>]|provision|test-key|imsi <15 digits>|summary|screen|trace]";
 
 pub fn to_hex(bytes: &[u8]) -> String {
     let mut s = String::with_capacity(bytes.len() * 2);
@@ -115,10 +117,7 @@ fn sqn_from_bytes(b: &[u8; 6]) -> u64 {
     u64::from_be_bytes(o)
 }
 
-/// Compare without stopping at the first difference.
-fn ct_eq(a: &[u8], b: &[u8]) -> bool {
-    a.len() == b.len() && a.iter().zip(b).fold(0u8, |acc, (x, y)| acc | (x ^ y)) == 0
-}
+use super::keys::ct_eq;
 
 /// What the SIM itself decided about the last challenge (`sim trace`). Only verdicts and
 /// counters: never XMAC, AK, CK or IK, which would help an attacker forge a challenge.
@@ -191,8 +190,6 @@ impl Usim {
     }
 
     pub fn sqn_ms(&self) -> u64 { self.sqn_ms }
-
-    pub fn reset_sqn(&mut self) { self.sqn_ms = 0; }
 
     #[allow(dead_code)] // used by tests
     pub fn key_source(&self) -> KeySource { self.key_source }
@@ -268,15 +265,11 @@ impl Usim {
                 }
                 None => "ERR imsi must be 15 digits".to_string(),
             },
-            "reset-sqn" => {
-                self.reset_sqn();
-                "OK".to_string()
-            }
             "test-key" => {
                 self.use_test_key();
                 "OK".to_string()
             }
-            // needs the hardware TRNG, so sim_cmd.rs handles it and calls `provision`
+            // needs the hardware TRNG, so the vault (vault.rs) handles it and calls `provision`
             "provision" => "ERR provision needs the TRNG".to_string(),
             "apdu" => match from_hex(rest) {
                 Some(apdu) if !apdu.is_empty() => format_response(&self.apdu(&apdu)),
@@ -683,17 +676,6 @@ mod tests {
     }
 
     #[test]
-    fn reset_sqn() {
-        let mut s = Usim::new_test_set_1();
-        let m = Milenage::with_op(&TEST_K, &TEST_OP);
-        let rand: [u8; 16] = hx(RAND1).try_into().unwrap();
-        let cmd = format!("apdu {}", auth_apdu(&rand, &make_autn(&m, &rand, 3, [0x80, 0x00])));
-        assert!(s.handle_command(&cmd).starts_with("R DB08"));
-        assert_eq!(s.handle_command("reset-sqn"), "OK");
-        assert!(s.handle_command(&cmd).starts_with("R DB08"));
-    }
-
-    #[test]
     fn screen_messages() {
         let m = |a: &str, r: &str| screen_message(a, r);
         assert_eq!(m("apdu 0088", "R DB08A542 9000").as_deref(), Some("LOGIN OK network verified"));
@@ -712,7 +694,8 @@ mod tests {
         let aes = "AES HW aes::zkn::Aes128 20000 blk 30 ms | SW aes::soft::Aes128Soft 20000 blk 400 ms | x13.3 | FIPS197 ok | SAME ok | TS1 RES a54211d5e3ba50bf ok";
         assert_eq!(m("aes-check", aes).as_deref(), Some("AES ON CHIP x13.3 FASTER"));
         assert_eq!(m("aes-check", &aes.replace("SAME ok", "SAME FAIL")).as_deref(), Some("AES CHECK FAILED"));
-        assert_eq!(m("reset-sqn", "OK"), None);
+        assert_eq!(m("admin", "OK"), None);
+        assert_eq!(m("admin", "ADM CHALLENGE 00112233445566778899AABBCCDDEEFF"), None);
         assert_eq!(m("summary", "S OK 1 MAC 2 REPLAY 1").as_deref(), Some("TESTED OK:1 BLOCKED:3"));
         assert_eq!(m("provision", "PROV KI_FP 3f9a1c SEALED 00").as_deref(), Some("NEW KEY 3f9a1c MADE IN CHIP"));
         // every message fits the big font: ASCII, no word longer than one 10-character line, 4 lines max

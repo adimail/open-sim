@@ -1,7 +1,7 @@
 """The 'phone': carries messages between the network and the SIM over USB serial.
 
 Talks the text protocol from NEXT-STEPS.md B1:
-  sim info / sim apdu <hex> / sim reset-sqn  ->  one reply line (IMSI… / R … / OK / ERR …)
+  sim info / sim apdu <hex> / sim admin  ->  one reply line (IMSI… / R … / ADM … / OK / ERR …)
 
 IMPORTANT: the chip's USB console freezes if a long line arrives in one burst,
 so every command is sent ONE CHARACTER AT A TIME with a short gap (PACE_S).
@@ -16,7 +16,7 @@ from collections import deque
 import serial
 
 PACE_S = 0.002  # gap between characters; 2 ms is proven over 70+ long lines
-REPLY_PREFIXES = ("R ", "OK", "ERR", "IMSI ", "PROV ", "S ", "SCREEN ", "T ", "AES ", "sim [")  # "sim [": usage line
+REPLY_PREFIXES = ("R ", "OK", "ERR", "IMSI ", "PROV ", "S ", "SCREEN ", "T ", "AES ", "ADM ", "sim [")  # "sim [": usage line
 # (an unknown command on older firmware): answer at once instead of a 5 s timeout
 
 
@@ -181,14 +181,30 @@ class SimLink:
     def info(self) -> str:
         return self.command("sim info")
 
-    def reset_sqn(self) -> str:
-        return self.command("sim reset-sqn")
+    def admin(self, command: str) -> bool:
+        """Unlock ONE admin command (imsi, provision, test-key), as a real SIM asks for its
+        administrative key: the chip sends a random challenge, the station answers with a MAC
+        under the operator's transport key over the challenge and this exact `command`
+        (network.admin_answer), so the unlock can't be used for any other command. False on
+        older firmware without the gate, or if the SIM refused: then the command itself answers
+        `ERR admin …`, which the caller reports. A refusal is an answer, not a lost link."""
+        from network import admin_answer
+        c = self.command("sim admin")
+        if not c.startswith("ADM CHALLENGE "):
+            return False
+        try:
+            answer = admin_answer(bytes.fromhex(c.split()[2]), command)
+        except (IndexError, ValueError):
+            return False
+        return self.command("sim admin " + answer.hex().upper()) == "OK"
 
     def provision(self) -> str:
         """Chip makes a new key: 'PROV KI_FP <fp> SEALED <hex>' (never the plain key)."""
+        self.admin("provision")
         return self.command("sim provision")
 
     def test_key(self) -> str:
+        self.admin("test-key")
         return self.command("sim test-key")
 
     def detect(self) -> str:
@@ -196,6 +212,7 @@ class SimLink:
         return self.command("sim detect")
 
     def set_imsi(self, imsi: str) -> str:
+        self.admin("imsi " + imsi)
         return self.command("sim imsi " + imsi)
 
     def screen(self) -> str:

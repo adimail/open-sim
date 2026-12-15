@@ -4,11 +4,12 @@ It answers the same text protocol as the chip (src/cmds/sim_cmd/usim.rs), using 
 Python Milenage. It is NOT the demo: the dashboard shows a "Simulated SIM" banner
 whenever it is used, and nothing recorded with it should be presented as hardware.
 """
+import hmac
 import os
 from collections import deque
 
 from milenage import Milenage
-from network import TEST_K, TEST_OP, DEMO_TRANSPORT_KEY, fingerprint, _aes_ecb
+from network import TEST_K, TEST_OP, DEMO_TRANSPORT_KEY, admin_answer, fingerprint, _aes_ecb
 from sim_link import SimLink
 
 EF = {0x2FE2: bytes.fromhex("981000000000000000F1"), 0x6F07: bytes.fromhex("080910100000000010")}
@@ -42,11 +43,13 @@ class FakeSim:
     def __init__(self):
         self.screen = None
         self.saved = None  # what the chip keeps through power-off: key, IMSI, SQN (persist.rs)
+        self.adm_nonce, self.adm_pending = None, None  # the admin gate (vault.rs)
         self.use_key(TEST_K, "test")
 
     def power_cycle(self):
         """Unplug and plug back in: RAM is gone, the saved SIM (if any) comes back."""
         self.screen = None
+        self.adm_nonce, self.adm_pending = None, None
         self.use_key(TEST_K, "test")
         if self.saved:
             self.use_key(self.saved["k"], "chip")
@@ -83,6 +86,29 @@ class FakeSim:
         if len(parts) < 2 or parts[0] != "sim":
             return "ERR unknown"
         sub, rest = parts[1], (parts[2] if len(parts) > 2 else "")
+        if sub == "admin":  # same rule as vault.rs: an answer for ONE exact admin command
+            self.adm_pending = None
+            if not rest.strip():
+                self.adm_nonce = os.urandom(16)
+                return "ADM CHALLENGE " + self.adm_nonce.hex().upper()
+            nonce, self.adm_nonce = self.adm_nonce, None
+            if nonce is None:
+                return "ERR admin: ask for a challenge first"
+            try:
+                got = bytes.fromhex(rest.strip())
+            except ValueError:
+                got = b""
+            if len(got) != 16:
+                return "ERR admin refused"
+            self.adm_pending = (nonce, got)
+            return "OK"
+        pending, self.adm_pending = self.adm_pending, None  # for the very next command only
+        if sub in ("imsi", "provision", "test-key"):
+            if pending is None:
+                return "ERR admin required"
+            command = line.strip()[len("sim"):].strip()
+            if not hmac.compare_digest(pending[1], admin_answer(pending[0], command)):
+                return "ERR admin refused"
         if sub in ("info", "detect"):
             return (f"IMSI {self.imsi} KI_FP {self.fp} SQN {self.sqn_ms:012X} KEY {self.src} "
                     f"SAVED {'yes' if self.saved else 'no'}")
@@ -100,9 +126,6 @@ class FakeSim:
                 return "ERR imsi must be 15 digits"
             self._set_imsi(d)
             return "OK"
-        if sub == "reset-sqn":
-            self.sqn_ms = 0
-            return "OK"
         if sub == "test-key":
             self.use_key(TEST_K, "test")
             self.saved = None  # retire wipes the saved slots
@@ -119,7 +142,7 @@ class FakeSim:
                 return "ERR bad hex"
             r = self.apdu(a)
             return f"R {r[:-2].hex().upper()} {r[-2:].hex().upper()}" if len(r) > 2 else f"R {r.hex().upper()}"
-        return "sim [info|apdu <hex>|reset-sqn|provision|test-key]"
+        return "sim [info|detect|apdu <hex>|admin [<answer>]|provision|test-key|imsi <15 digits>|summary|screen|trace]"
 
     def apdu(self, a: bytes) -> bytes:
         if len(a) < 4:

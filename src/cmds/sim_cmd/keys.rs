@@ -27,6 +27,40 @@ fn aes(key: &[u8; 16], block: &[u8; 16]) -> [u8; 16] {
     out
 }
 
+/// One AES-128 block: for the admin challenge (vault.rs) and the saved header's MAC (persist.rs).
+pub fn aes_block(key: &[u8; 16], block: &[u8; 16]) -> [u8; 16] { aes(key, block) }
+
+/// The answer to an admin challenge, bound to the one command it unlocks:
+/// CBC-MAC under the transport key over (challenge with the command's length folded into its
+/// last byte) then the command, padded 80 00…. The length in the first block makes it prefix-free,
+/// so one answer can't be stretched to another command. None if the command is over 255 bytes.
+pub fn admin_answer(kt: &[u8; 16], challenge: &[u8; 16], command: &str) -> Option<[u8; 16]> {
+    let cmd = command.as_bytes();
+    if cmd.len() > 255 {
+        return None;
+    }
+    let mut first = *challenge;
+    first[15] ^= cmd.len() as u8;
+    let mut x = aes(kt, &first);
+    let mut padded = cmd.to_vec();
+    padded.push(0x80);
+    while padded.len() % 16 != 0 {
+        padded.push(0);
+    }
+    for chunk in padded.chunks(16) {
+        for i in 0..16 {
+            x[i] ^= chunk[i];
+        }
+        x = aes(kt, &x);
+    }
+    Some(x)
+}
+
+/// Compare without stopping at the first difference.
+pub fn ct_eq(a: &[u8], b: &[u8]) -> bool {
+    a.len() == b.len() && a.iter().zip(b).fold(0u8, |acc, (x, y)| acc | (x ^ y)) == 0
+}
+
 /// Key check value: first 3 bytes of AES_K(000…0).
 pub fn kcv(key: &[u8; 16]) -> [u8; 3] {
     let e = aes(key, &[0u8; 16]);
@@ -84,5 +118,17 @@ mod tests {
         assert!(looks_stuck(&[0u8; 16]));
         assert!(looks_stuck(&[0xffu8; 16]));
         assert!(!looks_stuck(&TEST_K));
+    }
+
+    #[test]
+    fn admin_answer_matches_the_station() {
+        // the same vectors as pi/test_offline.py: chip and station must compute the same answer
+        let n: [u8; 16] = core::array::from_fn(|i| i as u8);
+        let hx = |a: [u8; 16]| a.iter().map(|b| format!("{b:02x}")).collect::<String>();
+        let kt = DEMO_TRANSPORT_KEY;
+        assert_eq!(hx(admin_answer(&kt, &n, "provision").unwrap()), "54ab421fc23727ca28dbf1d6d23c3020");
+        assert_eq!(hx(admin_answer(&kt, &n, "imsi 001010000000002").unwrap()), "e22caa2ca9c8b6a80306c69991156103");
+        assert_eq!(hx(admin_answer(&kt, &n, "test-key").unwrap()), "3477e4fde7588ff5d4835198adbe7f78");
+        assert!(admin_answer(&kt, &n, &"x".repeat(256)).is_none());
     }
 }

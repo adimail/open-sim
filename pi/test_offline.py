@@ -1196,6 +1196,207 @@ class TestPr6Fixes(unittest.TestCase):
         self.assertEqual(send(ok, {"X-OpenSIM-Signature": sign("s3cret", ok)}), 200)
 
 
+class TestAdminGate(unittest.TestCase):
+    """imsi, provision and test-key change who the SIM is: each needs a fresh admin unlock
+    (challenge answered under the transport key), like a real SIM's ADM key. Same rule as vault.rs."""
+
+    def setUp(self):
+        from fake_sim import FakeLink
+        self.link = FakeLink()
+
+    def raw(self, line):
+        return self.link.command(line)
+
+    def test_admin_commands_refused_without_unlock(self):
+        for cmd in ("sim imsi 001010000000002", "sim provision", "sim test-key"):
+            self.assertEqual(self.raw(cmd), "ERR admin required", cmd)
+        self.assertTrue(self.raw("sim info").startswith("IMSI 001010000000001 KI_FP 7d2ed9"))
+
+    def test_wrong_or_replayed_answer_refused(self):
+        from network import admin_answer
+        self.assertTrue(self.raw("sim admin " + "00" * 16).startswith("ERR admin"))  # no challenge asked
+        c = self.raw("sim admin")
+        self.assertTrue(c.startswith("ADM CHALLENGE "))
+        self.assertEqual(self.raw("sim admin " + "00" * 16), "OK")  # taken, then checked by the command
+        self.assertEqual(self.raw("sim provision"), "ERR admin refused")
+        c = self.raw("sim admin")
+        answer = "sim admin " + admin_answer(bytes.fromhex(c.split()[2]), "provision").hex()
+        self.assertEqual(self.raw(answer), "OK")
+        self.assertTrue(self.raw(answer).startswith("ERR admin"), "a recorded answer must not unlock again")
+        self.assertEqual(self.raw("sim provision"), "ERR admin required")
+
+    def test_one_unlock_one_command(self):
+        self.assertTrue(self.link.admin("imsi 001010000000002"))
+        self.assertEqual(self.raw("sim imsi 001010000000002"), "OK")
+        self.assertEqual(self.raw("sim imsi 001010000000003"), "ERR admin required")
+        self.assertTrue(self.link.admin("imsi 001010000000004"))
+        self.raw("sim info")  # any other command uses the unlock up
+        self.assertEqual(self.raw("sim imsi 001010000000004"), "ERR admin required")
+
+    def test_an_answer_unlocks_only_its_own_command(self):
+        self.link.provision()
+        before = self.raw("sim info")
+        self.assertTrue(self.link.admin("imsi 001010000000002"))  # the station's answer, for register
+        self.assertEqual(self.raw("sim test-key"), "ERR admin refused")  # someone slips in a retire
+        self.assertEqual(self.raw("sim info"), before)
+
+    def test_answer_vectors_match_the_chip(self):
+        """The same vectors as keys.rs (admin_answer_matches_the_station)."""
+        from network import admin_answer
+        n = bytes(range(16))
+        self.assertEqual(admin_answer(n, "provision").hex(), "54ab421fc23727ca28dbf1d6d23c3020")
+        self.assertEqual(admin_answer(n, "imsi 001010000000002").hex(), "e22caa2ca9c8b6a80306c69991156103")
+        self.assertEqual(admin_answer(n, "test-key").hex(), "3477e4fde7588ff5d4835198adbe7f78")
+
+    def test_station_helpers_unlock_by_themselves(self):
+        self.assertTrue(self.link.provision().startswith("PROV KI_FP "))
+        self.assertEqual(self.link.set_imsi("001010000000002"), "OK")
+        self.assertEqual(self.link.test_key(), "OK")
+        self.assertIn("admin unlock", " ".join(__import__("trace").decode(">", w["text"]) for w in self.link.wire))
+
+    def test_reset_sqn_is_gone(self):
+        self.assertFalse(self.raw("sim reset-sqn").startswith("OK"))
+
+    def test_older_firmware_without_the_gate_still_works(self):
+        sim = self.link.sim
+        real = sim._handle
+        sim._handle = lambda line: "sim [info|apdu <hex>|provision|test-key]" if line.startswith("sim admin") else real(line)
+        self.assertFalse(self.link.admin("provision"))
+
+
+class TestLogin(unittest.TestCase):
+    """The dashboard listens on the network: other computers need the password."""
+
+    def setUp(self):
+        import tempfile
+        from pathlib import Path
+        import dashboard, access
+        self.dir = tempfile.TemporaryDirectory()
+        self.b = dashboard.Board("simulated", fake=True)
+        self.b.station.path, self.b.station.rows = Path(self.dir.name) / "s.json", []
+        self.b.connect()
+        self.acc = dict(password="pw-1234", secret="s" * 64)
+        self.app = dashboard.create_app(self.b, self.acc)
+        self.remote = self.app.test_client()
+        self.remote.environ_base["REMOTE_ADDR"] = "192.168.137.20"
+
+    def tearDown(self):
+        self.dir.cleanup()
+
+    def test_other_computers_must_log_in(self):
+        r = self.remote.get("/")
+        self.assertEqual((r.status_code, r.headers["Location"].endswith("/login")), (302, True))
+        self.assertEqual(self.remote.get("/api/state").status_code, 401)
+        self.assertEqual(self.remote.post("/api/station/retire/001010000000001", json={}).status_code, 401)
+        self.assertEqual(self.remote.get("/api/events").status_code, 401)
+        self.assertEqual(self.remote.get("/login").status_code, 200)
+        css = self.remote.get("/static/css/bench.css")
+        self.assertEqual(css.status_code, 200)
+        css.close()
+
+    def test_wrong_then_right_password(self):
+        self.assertEqual(self.remote.post("/login", data={"password": "nope"}).status_code, 401)
+        r = self.remote.post("/login", data={"password": "pw-1234"})
+        self.assertEqual(r.status_code, 302)
+        self.assertEqual(self.remote.get("/api/state").status_code, 200)
+        self.assertIn("SameSite=Strict", r.headers["Set-Cookie"])
+        self.assertIn("HttpOnly", r.headers["Set-Cookie"])
+        self.remote.get("/logout")
+        self.assertEqual(self.remote.get("/api/state").status_code, 401)
+
+    def test_systems_use_a_bearer_token(self):
+        self.assertEqual(self.remote.get("/api/v1/subscribers").status_code, 401)
+        ok = self.remote.get("/api/v1/subscribers", headers={"Authorization": "Bearer pw-1234"})
+        self.assertEqual(ok.status_code, 200)
+        bad = self.remote.get("/api/v1/subscribers", headers={"Authorization": "Bearer guess"})
+        self.assertEqual(bad.status_code, 401)
+
+    def test_guessing_is_locked_out(self):
+        import access
+        for _ in range(access.MAX_FAILS):
+            self.remote.get("/api/v1/sim", headers={"Authorization": "Bearer guess"})
+        r = self.remote.post("/login", data={"password": "pw-1234"})  # even the right one, for a while
+        self.assertEqual(r.status_code, 429)
+
+    def test_the_stations_own_screen_needs_no_login(self):
+        local = self.app.test_client()  # REMOTE_ADDR 127.0.0.1
+        self.assertEqual(local.get("/api/state").status_code, 200)
+        self.assertEqual(local.get("/").status_code, 200)
+
+    def test_password_made_once_and_kept_private(self):
+        import os, tempfile, access
+        from pathlib import Path
+        old = os.environ.pop("OPENSIM_PASSWORD", None)
+        try:
+            with tempfile.TemporaryDirectory() as d:
+                a = access.load(Path(d))
+                self.assertRegex(a["password"], r"^[0-9a-f]{4}(-[0-9a-f]{4}){3}$")
+                self.assertEqual(access.load(Path(d)), a, "the same password after a restart")
+                os.environ["OPENSIM_PASSWORD"] = "chosen"
+                self.assertEqual(access.load(Path(d))["password"], "chosen")
+        finally:
+            os.environ.pop("OPENSIM_PASSWORD", None)
+            if old is not None:
+                os.environ["OPENSIM_PASSWORD"] = old
+
+
+class TestSecurityReview(unittest.TestCase):
+    """Bugs found reviewing the security fixes, each pinned by a test."""
+
+    def setUp(self):
+        import tempfile
+        from pathlib import Path
+        import dashboard
+        self.dir = tempfile.TemporaryDirectory()
+        self.b = dashboard.Board("simulated", fake=True)
+        self.b.station.path, self.b.station.rows = Path(self.dir.name) / "s.json", []
+        self.b.connect()
+        self.app = dashboard.create_app(self.b, dict(password="pw", secret="x" * 64))
+        self.c = self.app.test_client()
+
+    def tearDown(self):
+        self.dir.cleanup()
+
+    def test_a_refused_unlock_is_an_answer_not_a_lost_board(self):
+        sim = self.b.link.sim
+        real = sim._handle
+        sim._handle = lambda line: "ERR admin refused" if line.startswith("sim admin ") else real(line)
+        self.c.post("/api/station/detect", json={})
+        self.c.post("/api/wt/prepare/provision", json={})
+        r = self.c.post("/api/wt/send", json={}).get_json()
+        self.assertIsNotNone(self.b.demo, "the link must stay up")
+        self.assertFalse(r["result"]["tone"] == "ok")
+
+    def test_retire_only_after_the_chip_confirms_the_wipe(self):
+        from fake_sim import FakeLink
+        from login import Demo
+        from network import Network
+        from station import Station, StationError
+        from pathlib import Path
+        st = Station(Path(self.dir.name) / "r.json")
+        d = Demo(FakeLink(), Network())
+        d.net = Network.from_provision(d.link.provision())
+        d.link.set_imsi("001010000000002")
+        st.rows.append(dict(imsi="001010000000002", label="L", fp=d.net.k_fp, issued="", status="active",
+                            result=None, checked=None, chip_counts=None))
+        st.sim = {"imsi": "001010000000002"}
+        real = d.link.sim._handle
+        d.link.sim._handle = lambda line: "ERR wipe failed: the saved key may return at power-on" if line == "sim test-key" else real(line)
+        with self.assertRaises(StationError):
+            st.retire(d, "001010000000002")
+        self.assertEqual(st.row("001010000000002")["status"], "active", "not retired while the key is still on the chip")
+        d.link.sim._handle = real
+        st.retire(d, "001010000000002")
+        self.assertEqual(st.row("001010000000002")["status"], "retired")
+        self.assertTrue(d.link.info().startswith("IMSI 001010000000001 KI_FP 7d2ed9"))
+
+    def test_dns_rebinding_needs_the_password(self):
+        r = self.c.post("/api/station/retire/001010000000001", json={}, headers={"Host": "evil.example:5000"})
+        self.assertEqual(r.status_code, 401)
+        for host in ("localhost:5000", "127.0.0.1:5000", "[::1]:5000"):
+            self.assertEqual(self.c.get("/api/state", headers={"Host": host}).status_code, 200, host)
+
+
 if __name__ == "__main__":  # last, so every test class above is defined before it runs
     unittest.main()
 

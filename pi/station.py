@@ -220,13 +220,16 @@ class Station:
         r = self.row(imsi)
         if not r:
             raise StationError(f"No subscriber {imsi}.")
+        if self.sim and self.sim.get("imsi") == imsi and demo:
+            # wipe the key on the chip first: only a confirmed wipe retires the SIM in the list
+            reply = demo.link.test_key()
+            self.sim = parse_info(demo.link.info())
+            if reply != "OK":
+                raise StationError(f"The SIM did not wipe its key ({reply}); it stays active. Try Retire again.")
+            demo.net, demo.last = Network(), None
+            self.verify = None
         r["status"] = "retired"
         self._save()
-        if self.sim and self.sim.get("imsi") == imsi and demo:
-            demo.link.test_key()  # wipe the key on the chip: back to the public test SIM
-            demo.net, demo.last = Network(), None
-            self.sim = parse_info(demo.link.info())
-            self.verify = None
         return self.view(demo)
 
     # ---------------------------------------------------------------- view
