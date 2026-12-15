@@ -7,7 +7,8 @@
 #   - "Run workflow" in the Actions tab        -> build + deploy
 #
 # One-time setup in the repo (Settings):
-#   - Pages: Source = "GitHub Actions"
+#   - Pages: Source = "GitHub Actions". NOT "Deploy from a branch": that publishes the raw source
+#     of `web` (index.html pointing at src/main.tsx) and the page comes up blank.
 #   - Environments > github-pages > Deployment branches: allow `web`
 #
 # The site is served at https://<owner>.github.io/<repo>/, or at the root of a custom domain;
@@ -36,9 +37,10 @@ jobs:
     runs-on: ubuntu-latest
     permissions:
       contents: read
+      pages: read # configure-pages reads the Pages settings to learn the base path
     steps:
       - name: Check out
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
 
       - name: Install Bun ${{ env.BUN_VERSION }}
         uses: oven-sh/setup-bun@v2
@@ -51,7 +53,7 @@ jobs:
       - name: Read Pages settings
         id: pages
         if: github.event_name != 'pull_request'
-        uses: actions/configure-pages@v5
+        uses: actions/configure-pages@v6
 
       - name: Build (type check, bundle, route pages)
         env:
@@ -63,7 +65,7 @@ jobs:
 
       - name: Upload site
         if: github.event_name != 'pull_request'
-        uses: actions/upload-pages-artifact@v3
+        uses: actions/upload-pages-artifact@v5
         with:
           path: dist
 
@@ -81,4 +83,4 @@ jobs:
     steps:
       - name: Deploy
         id: deployment
-        uses: actions/deploy-pages@v4
+        uses: actions/deploy-pages@v5

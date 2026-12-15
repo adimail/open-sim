@@ -22,7 +22,9 @@ The workflow can also be run by hand from the Actions tab.
 
 One-time setup in the GitHub repo settings:
 
-1. **Pages → Build and deployment → Source:** GitHub Actions.
+1. **Pages → Build and deployment → Source:** GitHub Actions. Not "Deploy from a branch": that
+   publishes the raw source of `web`, whose `index.html` points at `src/main.tsx`, and the page
+   comes up blank with 404s for `main.tsx` and `site.webmanifest`.
 2. **Environments → github-pages → Deployment branches:** add `web` (by default only the default
    branch, `master`, may deploy).
 
