@@ -6,7 +6,6 @@
   .cursor-x { left: -9px; top: -0.5px; width: 18px; height: 1px; }
   .cursor-y { left: -0.5px; top: -9px; width: 1px; height: 18px; }
   .cursor-box { position: absolute; left: -22px; top: -22px; width: 44px; height: 44px; border: 1px solid currentColor; opacity: 0; transform: scale(0.4) rotate(45deg); transition: opacity 0.3s, transform 0.5s var(--ease); }
-  .cursor-tag { position: absolute; left: 14px; top: 12px; opacity: 0.85; font-size: 9px; }
   .cursor.is-hot .cursor-box { opacity: 1; transform: scale(1) rotate(0deg); }
   .cursor.is-hot .cursor-x { transform: scaleX(0.4); }
   .cursor.is-hot .cursor-y { transform: scaleY(0.4); }
@@ -17,21 +16,6 @@
   @keyframes rise { from { opacity: 0; transform: translateY(14px); } }
   .pf-float { animation: bob 6s ease-in-out infinite; }
   @keyframes bob { 0%, 100% { transform: translate(0, 0) rotate(0); } 33% { transform: translate(4px, -10px) rotate(4deg); } 66% { transform: translate(-5px, 6px) rotate(-3deg); } }
-
-  /* ---------- the lens: holes cut in the seal ---------- */
-  .ln-seal {
-    -webkit-mask-image:
-      radial-gradient(circle var(--r0) at var(--l0), transparent calc(100% - 1px), #000 100%),
-      radial-gradient(circle var(--r1) at var(--l1), transparent calc(100% - 1px), #000 100%),
-      radial-gradient(circle var(--r2) at var(--l2), transparent calc(100% - 1px), #000 100%);
-    mask-image:
-      radial-gradient(circle var(--r0) at var(--l0), transparent calc(100% - 1px), #000 100%),
-      radial-gradient(circle var(--r1) at var(--l1), transparent calc(100% - 1px), #000 100%),
-      radial-gradient(circle var(--r2) at var(--l2), transparent calc(100% - 1px), #000 100%);
-    -webkit-mask-composite: source-in, source-in; mask-composite: intersect;
-  }
-  /* the lens positions live on the seal, set every frame by Lens.tsx */
-  .ln-seal { --l0: 60% 50%; --l1: 60% 50%; --l2: 60% 50%; --r0: 160px; --r1: 70px; --r2: 40px; }
 
   /* ---------- OLED ---------- */
   .oled { padding: 10px; background: #050505; border: 1px solid rgba(242, 241, 238, 0.14); }

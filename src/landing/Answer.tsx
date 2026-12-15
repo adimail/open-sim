@@ -1,4 +1,4 @@
-import { useLayoutEffect, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { ANSWERS, INDUSTRIES } from '../lib/content'
 import { gsap, reducedMotion, ScrollTrigger, SCRUB } from '../lib/scroll'
 import { Slices } from '../components/Slices'
@@ -37,11 +37,27 @@ export function Answer() {
     return () => { st.kill(); ctx.revert() }
   }, [])
 
-  // each new field: the photo tears in
+  // decode every photo up front, so the first switch to each one doesn't stall on a decode
+  useEffect(() => {
+    ANSWERS.forEach(a => { const im = new Image(); im.src = a.img; im.decode().catch(() => {}) })
+  }, [])
+
+  // each new field: the old photo fades out underneath while the new one fades in on top with a
+  // short tear that knits together. GSAP alone owns these photos' opacity (no CSS transition to
+  // fight it), so only the chosen photo ever ends up showing.
+  const first = useRef(true)
   useLayoutEffect(() => {
-    if (reducedMotion) return
-    const tw = gsap.fromTo(`.an-photo-${step}`, { ['--g' as string]: 1.2, opacity: 0 }, { ['--g' as string]: 0, opacity: 1, duration: 0.9, ease: 'expo.out' })
-    return () => { tw.kill() }
+    const photos = gsap.utils.toArray<HTMLElement>('.an-photo', root.current)
+    photos.forEach((el, i) => {
+      gsap.killTweensOf(el)
+      if (i === step) return
+      if (first.current || reducedMotion) gsap.set(el, { opacity: 0, zIndex: 0, ['--g' as string]: 0 })
+      else gsap.to(el, { opacity: 0, ['--g' as string]: 0, zIndex: 0, duration: 0.5, ease: 'power2.out' })
+    })
+    const cur = photos[step]
+    if (first.current || reducedMotion) gsap.set(cur, { opacity: 1, zIndex: 1, ['--g' as string]: 0 })
+    else gsap.fromTo(cur, { opacity: 0, zIndex: 1, ['--g' as string]: 0.22 }, { opacity: 1, ['--g' as string]: 0, duration: 0.7, ease: 'power3.out' })
+    first.current = false
   }, [step])
 
   const ind = INDUSTRIES[step]
@@ -50,10 +66,13 @@ export function Answer() {
       <div className="sticky top-0 h-[100svh] overflow-hidden">
         {/* the photo: right of centre on wide screens; on phones at the top of the frame, the answer below it */}
         <div className="absolute aspect-[4/3] left-1/2 -translate-x-1/2 top-[25svh] w-[min(60vw,300px)] md:left-auto md:translate-x-0 md:top-auto md:right-[10vw] md:bottom-[17svh] md:w-[min(22vw,340px)]">
+          {/* the photos tear inside this frame, never across the words around it */}
+          <div className="absolute inset-0 overflow-hidden">
           {ANSWERS.map((a, i) => (
             <Slices key={a.img} src={a.img} n={14} seed={i + 20} spread={360}
-              className={`an-photo-${i} absolute inset-0 photo transition-opacity duration-300 ${i === step ? 'opacity-100' : 'opacity-0'}`} style={{ ['--g' as string]: 0 }} />
+              className="an-photo absolute inset-0 photo" style={{ ['--g' as string]: 0, opacity: i === 0 ? 1 : 0 }} />
           ))}
+          </div>
           <span className="coord absolute -top-6 left-0">{String(step + 1).padStart(2, '0')} / {String(ANSWERS.length).padStart(2, '0')} · {ind.name.toUpperCase()}</span>
         </div>
 
