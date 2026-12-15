@@ -104,7 +104,8 @@ export function Halftone({ src, ctl, cell = 9, invert = false, color = '#0e0e0e'
     io.observe(c)
     const ro = new ResizeObserver(() => { build(); kick() })
     ro.observe(c)
-    const move = (e: PointerEvent) => { const r = c.getBoundingClientRect(); mouse.tx = e.clientX - r.left; mouse.ty = e.clientY - r.top; if (mouse.x < -999) { mouse.x = mouse.tx; mouse.y = mouse.ty } }
+    // fingers scroll, they don't hover: a touch would leave the effect stuck where it landed
+    const move = (e: PointerEvent) => { if (e.pointerType === 'touch') return; const r = c.getBoundingClientRect(); mouse.tx = e.clientX - r.left; mouse.ty = e.clientY - r.top; if (mouse.x < -999) { mouse.x = mouse.tx; mouse.y = mouse.ty } }
     if (repel) window.addEventListener('pointermove', move)
     loadImage(src).then(im => { img = im; build(); kick() })
     return () => { dead = true; cancelAnimationFrame(raf); io.disconnect(); ro.disconnect(); window.removeEventListener('pointermove', move) }

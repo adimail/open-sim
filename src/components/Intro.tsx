@@ -1,12 +1,14 @@
 import { useLayoutEffect, useRef, useState } from 'react'
 import { gsap, reducedMotion } from '../lib/scroll'
 import { introFinished } from '../lib/intro'
+import { isPageReady, PAGE_READY } from '../lib/ready'
 
 const BARS = 9
 
 /**
  * The curtain: a count to 100 while the stencil wordmark stutters into place, then the screen
- * tears away in horizontal bars, alternate ones sliding left and right.
+ * tears away in horizontal bars, alternate ones sliding left and right. At 100 it holds until the
+ * landing page (its own download) has mounted, so it never opens onto an empty page.
  */
 export function Intro() {
   const root = useRef<HTMLDivElement>(null)
@@ -29,6 +31,10 @@ export function Intro() {
         // the word judders: slices of it jump sideways a few times
         .to('.intro-glitch', { x: () => (Math.random() - 0.5) * 80, duration: 0.06, repeat: 7, yoyo: true, ease: 'steps(1)', stagger: 0.02 }, 0.5)
         .set('.intro-glitch', { x: 0 })
+        .addPause(1.75, () => {
+          const go = () => gsap.delayedCall(0, () => tl.resume())
+          if (isPageReady()) go(); else window.addEventListener(PAGE_READY, go, { once: true })
+        })
         .to('.intro-meta', { opacity: 0, duration: 0.2 }, 1.8)
         .add(() => { document.documentElement.style.overflow = ''; introFinished() }, 1.9)
         .to('.intro-bar', { xPercent: i => (i % 2 ? 102 : -102), duration: 0.9, ease: 'expo.inOut', stagger: 0.035 }, 1.85)
@@ -52,12 +58,9 @@ export function Intro() {
           ))}
         </div>
       </div>
-      <div className="intro-meta absolute left-[var(--pad)] right-[var(--pad)] bottom-[5svh] flex justify-between items-end label">
-        <span>ESTABLISHING TRUST<span className="animate-pulse">_</span></span>
+      {/* nothing else on the curtain: the word, and the count */}
+      <div className="intro-meta absolute left-[var(--pad)] right-[var(--pad)] bottom-[5svh] flex justify-end items-end label">
         <span className="text-[clamp(28px,4vw,56px)] leading-none tracking-[-0.04em]"><span ref={count}>000</span></span>
-      </div>
-      <div className="intro-meta absolute left-[var(--pad)] top-[5svh] label flex items-center gap-3">
-        <span className="stag-mark w-6" />[ LAT 0.00 · LON 0.00 ]
       </div>
     </div>
   )

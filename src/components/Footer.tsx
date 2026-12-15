@@ -78,7 +78,8 @@ function Stag() {
     const st = ScrollTrigger.create({ trigger: el, start: 'top 95%', end: 'center 55%', onUpdate: s => { if (!reducedMotion) prog = s.progress } })
     const io = new IntersectionObserver(([e]) => { on = e.isIntersecting; kick() })
     io.observe(el)
-    const move = (e: PointerEvent) => { const r = c.getBoundingClientRect(); mouse.x = e.clientX - r.left; mouse.y = e.clientY - r.top }
+    // fingers scroll, they don't hover: a touch would leave the effect stuck where it landed
+    const move = (e: PointerEvent) => { if (e.pointerType === 'touch') return; const r = c.getBoundingClientRect(); mouse.x = e.clientX - r.left; mouse.y = e.clientY - r.top }
     const leave = () => { mouse.x = mouse.y = -9999 }
     el.addEventListener('pointermove', move); el.addEventListener('pointerleave', leave)
     const ro = new ResizeObserver(() => { build(); kick() })

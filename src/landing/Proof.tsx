@@ -30,8 +30,9 @@ export function Proof() {
     if (reducedMotion) return
     const ctx = gsap.context(() => {
       const tl = gsap.timeline({ defaults: { ease: 'none' }, scrollTrigger: { trigger: root.current, start: 'top top', end: 'bottom bottom', scrub: SCRUB } })
-      tl.fromTo('.pf-word', { xPercent: 0, letterSpacing: '0.4em' }, { letterSpacing: '-0.02em', duration: 0.18, ease: 'power3.out' }, 0)
-        .to('.pf-word-wrap', { x: () => (innerWidth < 768 ? 0 : -innerWidth * 0.23), duration: 0.3, ease: 'power2.inOut' }, 0.2)
+      // phones start tighter: at 0.4em the word runs off both edges of a narrow screen
+      tl.fromTo('.pf-word', { xPercent: 0, letterSpacing: innerWidth < 1024 ? '0.12em' : '0.4em' }, { letterSpacing: '-0.02em', duration: 0.18, ease: 'power3.out' }, 0)
+        .to('.pf-word-wrap', { x: () => (innerWidth < 1024 ? 0 : -innerWidth * 0.23), duration: 0.3, ease: 'power2.inOut' }, 0.2)
         .from('.pf-bubble', {
           x: () => innerWidth * (0.5 + Math.random() * 0.4), y: () => (Math.random() - 0.5) * innerHeight * 0.8,
           rotation: () => 180 + Math.random() * 360, scale: 0.2, duration: 0.3, stagger: 0.04, ease: 'back.out(1.4)',
@@ -52,12 +53,12 @@ export function Proof() {
           <p className="aside-m">It works, today.</p>
         </div>
 
-        <div className="pf-word-wrap absolute inset-0 flex items-start md:items-center justify-center pt-[24svh] md:pt-0 pointer-events-none">
+        <div className="pf-word-wrap absolute inset-0 flex items-start lg:items-center justify-center pt-[24svh] lg:pt-0 pointer-events-none">
           <span className="pf-word loud loud-xl whitespace-nowrap">VERIFIED</span>
         </div>
 
         {/* the cluster */}
-        <div className="absolute right-[2vw] top-[12svh] w-[min(52vw,760px)] aspect-square max-md:hidden">
+        <div className="absolute right-[2vw] top-[12svh] w-[min(52vw,760px)] aspect-square max-lg:hidden">
           {BUBBLES.map((b, i) => {
             const p = SPOTS[i]
             return (
@@ -76,7 +77,7 @@ export function Proof() {
           })}
         </div>
 
-        <div className="absolute left-[var(--pad)] bottom-[8svh] max-w-[46ch] z-10">
+        <div className="absolute left-[var(--pad)] right-[var(--pad)] lg:right-auto bottom-[8svh] max-w-[46ch] z-10">
           <ul className="grid gap-2 mb-6">
             {PROOF_CHECKS.map(c => (
               <li key={c.t} className="pf-check flex items-center gap-3 mono text-[12.5px]">
@@ -85,8 +86,8 @@ export function Proof() {
             ))}
           </ul>
           <p className="pf-vector label leading-[1.7] bg-ink text-bone inline-block px-2 py-1">3GPP TS 35.208 · TEST SET 1 · RES a54211d5e3ba50bf · MATCHED</p>
-          {/* on phones the numbers sit here instead of floating */}
-          <div className="md:hidden grid grid-cols-3 gap-4 mt-8">
+          {/* on phones and portrait tablets the numbers sit here instead of floating */}
+          <div className="lg:hidden grid grid-cols-3 gap-4 mt-8">
             {BUBBLES.slice(0, 6).map(b => (
               <div key={b.k}><div className="grot font-[700] text-[34px] leading-none">{b.v}</div><div className="coord mt-1 whitespace-normal">{b.k}</div></div>
             ))}

@@ -21,7 +21,8 @@ export function startScroll() {
     lenis = new Lenis({ lerp: 0.1, wheelMultiplier: 1, touchMultiplier: 1, syncTouch: false, autoRaf: false })
     lenis.on('scroll', ScrollTrigger.update)
     gsap.ticker.add(t => lenis?.raf(t * 1000))
-    gsap.ticker.lagSmoothing(0)
+    // a stall (a page's code mounting, a tab coming back) counts as one frame, not a jump to the end
+    gsap.ticker.lagSmoothing(250, 33)
   }
 }
 

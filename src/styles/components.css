@@ -80,4 +80,8 @@
   @media (prefers-reduced-motion: reduce) {
     .pf-float, .an-line { animation: none; }
   }
+
+  /* the header, on phones: hidden while scrolling down (see Nav) */
+  .nav { transition: transform 0.45s cubic-bezier(0.22, 1, 0.36, 1); }
+  @media (max-width: 767px) { .nav.is-away { transform: translateY(-100%); } }
 }

@@ -42,38 +42,48 @@ export function Hero() {
   const lines = useRef<(SVGLineElement | null)[]>([])
   const stage = useRef<HTMLDivElement>(null)
 
-  // squares lean toward the cursor by depth, and the hairlines follow whatever the squares do
+  // squares lean toward the cursor by depth, and the hairlines follow whatever the squares do.
+  // Each frame measures everything first and writes after, so the browser lays out once, not per
+  // square; the lines trail the squares by one frame, which nobody can see. Sleeps off screen.
   useEffect(() => {
-    let raf = 0
+    let raf = 0, on = true
     const m = { x: 0, y: 0, tx: 0, ty: 0 }
-    const move = (e: PointerEvent) => { m.tx = e.clientX / innerWidth - 0.5; m.ty = e.clientY / innerHeight - 0.5 }
-    window.addEventListener('pointermove', move)
+    // fingers scroll, they don't hover: a touch would leave the effect stuck where it landed
+    const move = (e: PointerEvent) => { if (e.pointerType === 'touch') return; m.tx = e.clientX / innerWidth - 0.5; m.ty = e.clientY / innerHeight - 0.5 }
+    window.addEventListener('pointermove', move, { passive: true })
     const tick = () => {
+      raf = 0
+      if (!on) return
       m.x += (m.tx - m.x) * 0.06; m.y += (m.ty - m.y) * 0.06
       const st = stage.current?.getBoundingClientRect()
-      if (st && st.bottom > 0) {
+      if (st && box.current) {
+        // read
+        const b = box.current.getBoundingClientRect()
+        const sqc = sq.current.map(el => {
+          const r = (el?.firstElementChild as HTMLElement | null)?.getBoundingClientRect()
+          return r ? [r.left + r.width / 2 - st.left, r.top + r.height / 2 - st.top] : [0, 0]
+        })
+        const centre = (i: number | 'eye') =>
+          i === 'eye' ? [b.left + EYE[0] * b.width - st.left, b.top + EYE[1] * b.height - st.top] : sqc[i]
+        // write
         sq.current.forEach((el, i) => {
           const inner = el?.firstElementChild as HTMLElement | null
           if (inner) inner.style.transform = `translate3d(${m.x * SQUARES[i].d * -46}px, ${m.y * SQUARES[i].d * -46}px, 0)`
         })
-        const b = box.current!.getBoundingClientRect()
-        const centre = (i: number | 'eye') => {
-          if (i === 'eye') return [b.left + EYE[0] * b.width - st.left, b.top + EYE[1] * b.height - st.top]
-          const r = (sq.current[i]?.firstElementChild as HTMLElement).getBoundingClientRect()
-          return [r.left + r.width / 2 - st.left, r.top + r.height / 2 - st.top]
-        }
         EDGES.forEach(([a, c], k) => {
           const l = lines.current[k]
           if (!l) return
           const [x1, y1] = centre(a), [x2, y2] = centre(c)
-          l.setAttribute('x1', String(x1)); l.setAttribute('y1', String(y1))
-          l.setAttribute('x2', String(x2)); l.setAttribute('y2', String(y2))
+          l.setAttribute('x1', x1.toFixed(1)); l.setAttribute('y1', y1.toFixed(1))
+          l.setAttribute('x2', x2.toFixed(1)); l.setAttribute('y2', y2.toFixed(1))
         })
       }
       raf = requestAnimationFrame(tick)
     }
+    const io = new IntersectionObserver(([e]) => { on = e.isIntersecting; if (on && !raf) raf = requestAnimationFrame(tick) })
+    if (stage.current) io.observe(stage.current)
     raf = requestAnimationFrame(tick)
-    return () => { cancelAnimationFrame(raf); window.removeEventListener('pointermove', move) }
+    return () => { cancelAnimationFrame(raf); io.disconnect(); window.removeEventListener('pointermove', move) }
   }, [])
 
   useLayoutEffect(() => {
@@ -129,7 +139,8 @@ export function Hero() {
         <StagField progress={progress} box={box} build={build} />
 
         {/* the stag's box: right of centre on wide screens */}
-        <div ref={box} className="absolute top-1/2 -translate-y-1/2 h-[min(92svh,120vw)] aspect-[691/919] left-1/2 -translate-x-1/2 md:left-[58%] pointer-events-none">
+        {/* the SIM it becomes is 0.84 × this height wide: at 102vw it fits a phone with a margin */}
+        <div ref={box} className="absolute top-1/2 -translate-y-1/2 h-[min(92svh,102vw)] aspect-[691/919] left-1/2 -translate-x-1/2 md:left-[58%] pointer-events-none">
           {SQUARES.map((s, i) => (
             <div key={i} ref={el => { sq.current[i] = el }} className="absolute will-change-transform"
               style={{ left: `${(s.x / 691) * 100}%`, top: `${(s.y / 919) * 100}%`, width: `${(s.s / 691) * 100}%`, aspectRatio: '1' }}>

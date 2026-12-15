@@ -6,9 +6,12 @@ import { gsap, reducedMotion, ScrollTrigger, scrollTo } from '../lib/scroll'
 import { Oled } from '../components/Oled'
 import { Thermal } from '../components/Thermal'
 import { CheckFlow, LayerStack, Lifecycle, LoginSequence } from './Diagrams'
+import { usePageReady } from '../lib/ready'
 
 /** The long read: a calm page with a sticky table of contents and a reading-progress bar. */
-export function Whitepaper() {
+/** The whitepaper page, loaded on its own: no three.js, no landing chapters. */
+export default function Whitepaper() {
+  usePageReady()
   const root = useRef<HTMLDivElement>(null)
   const bar = useRef<HTMLDivElement>(null)
   const [active, setActive] = useState<string>(WP_TOC[0].id)
@@ -55,7 +58,7 @@ export function Whitepaper() {
       </header>
 
       <div className="px-[var(--pad)] pb-[16vh]">
-        <div className="wrap grid lg:grid-cols-[240px_minmax(0,1fr)] gap-12 xl:gap-20">
+        <div className="wrap grid grid-cols-[minmax(0,1fr)] lg:grid-cols-[240px_minmax(0,1fr)] gap-12 xl:gap-20">
           <aside className="hidden lg:block">
             <nav className="sticky top-32 grid gap-0.5" aria-label="Contents">
               <span className="eyebrow-mute mb-3">Contents</span>

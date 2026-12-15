@@ -196,7 +196,8 @@ export function StagField({ progress, box, build }: {
   useEffect(() => {
     const el = host.current!
     const renderer = new WebGLRenderer({ antialias: false, alpha: true, powerPreference: 'high-performance' })
-    const pr = Math.min(2, window.devicePixelRatio || 1)
+    // phones draw at 1.5x: the points are grain anyway, and it is ~45% fewer pixels than 2x
+    const pr = Math.min(isTouch ? 1.5 : 2, window.devicePixelRatio || 1)
     renderer.setPixelRatio(pr)
     renderer.setClearColor(0x000000, 0)
     el.appendChild(renderer.domElement)
@@ -241,6 +242,8 @@ export function StagField({ progress, box, build }: {
     const target = { x: -9e4, y: -9e4 }
     const mouse = { x: -9e4, y: -9e4 }
     const move = (e: PointerEvent) => {
+      // a finger is not a cursor: a touch would leave the particles parted where it landed
+      if (e.pointerType === 'touch') return
       const r = el.getBoundingClientRect()
       target.x = e.clientX - r.left - W / 2
       target.y = -(e.clientY - r.top - H / 2)

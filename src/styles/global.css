@@ -72,6 +72,10 @@
     -webkit-font-smoothing: antialiased;
     overflow-x: hidden;
   }
+  /* Phones widen the whole page to fit anything that pokes out sideways (body's overflow-x
+     doesn't stop them), which crops the fixed header and lets the page slide under a finger.
+     clip, unlike hidden, makes no scroll box, so the sticky chapters keep working. */
+  main, footer { overflow-x: clip; }
   ::selection { background: var(--acid); color: var(--ink); }
   a { color: inherit; text-decoration: none; }
   button { font: inherit; color: inherit; background: none; border: 0; cursor: pointer; }
@@ -93,7 +97,7 @@
 
   /* loud: Archivo, wide and heavy */
   .loud { font-family: var(--grot); font-weight: 900; font-stretch: 125%; letter-spacing: -0.02em; line-height: 0.86; text-transform: uppercase; }
-  .loud-xxl { font-size: clamp(64px, 15vw, 280px); }
+  .loud-xxl { font-size: clamp(48px, 15vw, 280px); } /* a 64px floor overflowed 360px phones */
   .loud-xl { font-size: clamp(48px, 9vw, 168px); }
   .loud-l { font-size: clamp(36px, 5.6vw, 104px); }
   .loud-m { font-size: clamp(26px, 3.2vw, 56px); }
@@ -130,11 +134,14 @@
   .btn-ghost-dark:hover { color: var(--ink); border-color: transparent; }
 
   /* ---------- grain: everything sits under a film of noise ---------- */
+  /* the layer only shifts by ~7% of itself, so 12% overscan is enough: a quarter of the old area */
   .grain {
-    position: fixed; inset: -50%; z-index: 90; pointer-events: none; opacity: 0.16;
+    position: fixed; inset: -12%; z-index: 90; pointer-events: none; opacity: 0.16;
     background-image: var(--noise); background-size: 180px; mix-blend-mode: multiply;
-    animation: grain 0.9s steps(6) infinite;
+    animation: grain 0.9s steps(6) infinite; will-change: transform;
   }
+  /* phones: a still grain; a full-screen blended layer that moves is what they pay for most */
+  @media (pointer: coarse) { .grain { animation: none; will-change: auto; } }
   @keyframes grain {
     0% { transform: translate(0, 0); } 20% { transform: translate(-4%, 3%); } 40% { transform: translate(3%, -5%); }
     60% { transform: translate(-6%, -2%); } 80% { transform: translate(5%, 4%); } 100% { transform: translate(-2%, 6%); }

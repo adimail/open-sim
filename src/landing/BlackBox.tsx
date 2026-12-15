@@ -69,7 +69,8 @@ export function BlackBox() {
           BLACK BOX · BLACK BOX
         </div>
 
-        <div className="bb-intro absolute left-[var(--pad)] top-[34svh] max-w-[30ch] z-10">
+        {/* phones and portrait tablets: under the earth, not across it (it leaves before the claim arrives there) */}
+        <div className="bb-intro absolute left-[var(--pad)] right-[var(--pad)] bottom-[8svh] lg:right-auto lg:bottom-auto lg:top-[34svh] max-w-[30ch] z-10">
           <Scramble as="p" className="label block text-mute mb-4" text="002 — THE BLACK BOX" />
           <p className="body-m">
             Robots, trackers, meters and monitors all prove who they are with a SIM. A handful of companies make SIM chips, and their designs are secret.
@@ -78,7 +79,7 @@ export function BlackBox() {
 
         {/* the earth, which becomes a disc of ink */}
         <div className="absolute inset-0 grid place-items-center">
-          <div className="bb-earth relative w-[min(66vmin,620px)] aspect-square md:translate-x-[8vw]">
+          <div className="bb-earth relative w-[min(66vmin,620px)] aspect-square lg:translate-x-[8vw]">
             <Halftone src={asset('img/earth.png')} ctl={ctl} cell={8} className="absolute inset-0 w-full h-full" />
             <div className="bb-disc-text absolute inset-0 grid place-items-center pointer-events-none">
               <p className="mono font-bold text-bone text-[clamp(20px,3.4vmin,40px)] leading-[1.15] whitespace-pre">
@@ -90,7 +91,7 @@ export function BlackBox() {
 
         {/* the compass */}
         <div className="absolute inset-0 grid place-items-center pointer-events-none">
-          <div className="bb-compass relative w-[min(78vmin,700px)] aspect-square opacity-0 md:translate-x-[8vw]">
+          <div className="bb-compass relative w-[min(78vmin,700px)] aspect-square opacity-0 lg:translate-x-[8vw]">
             <svg viewBox="0 0 400 400" className="absolute inset-0 w-full h-full overflow-visible" aria-hidden="true">
               <defs>
                 <clipPath id="bb-clip"><circle cx="200" cy="200" r="150" /></clipPath>

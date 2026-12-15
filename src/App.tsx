@@ -1,22 +1,17 @@
-import { useLayoutEffect } from 'react'
-import { resetScroll, startScroll, scrollTo, ScrollTrigger } from './lib/scroll'
+import { lazy, Suspense, useLayoutEffect } from 'react'
+import { resetScroll, startScroll } from './lib/scroll'
 import { ROUTES, usePath } from './lib/router'
 import { introFinished } from './lib/intro'
 import { Nav } from './components/Nav'
 import { Cursor } from './components/Cursor'
 import { Intro } from './components/Intro'
 import { Footer } from './components/Footer'
-import { Hero } from './landing/Hero'
-import { BlackBox } from './landing/BlackBox'
-import { Breach } from './landing/Breach'
-import { Layers } from './landing/Layers'
-import { Lens } from './landing/Lens'
-import { Reel } from './landing/Reel'
-import { Answer } from './landing/Answer'
-import { Proof } from './landing/Proof'
-import { Roadmap } from './landing/Roadmap'
-import { Finale } from './landing/Finale'
-import { Whitepaper } from './whitepaper/Whitepaper'
+
+// each page is its own download: the whitepaper never pulls in three.js or the ten chapters
+const loadLanding = () => import('./landing/Landing')
+const loadPaper = () => import('./whitepaper/Whitepaper')
+const Landing = lazy(loadLanding)
+const Whitepaper = lazy(loadPaper)
 
 const TITLES = {
   home: 'Open SIM: the SIM you can check',
@@ -39,7 +34,8 @@ function Defs() {
 
 /**
  * Two pages. The landing page (/) is ten scroll chapters, from the stag to the dark finale; the
- * whitepaper (/how-it-works) carries the detail. Both end on the stag.
+ * whitepaper (/how-it-works) carries the detail. Both end on the stag. Each page measures its own
+ * scroll triggers once its code has loaded (usePageReady).
  */
 export function App() {
   const path = usePath()
@@ -51,12 +47,9 @@ export function App() {
     document.title = TITLES[page]
     resetScroll()
     if (page === 'paper') introFinished()
-    const id = requestAnimationFrame(() => {
-      ScrollTrigger.refresh()
-      if (location.hash) setTimeout(() => scrollTo(location.hash, -110), 200)
-    })
-    document.fonts.ready.then(() => ScrollTrigger.refresh())
-    return () => cancelAnimationFrame(id)
+    // once this page is up, fetch the other in the background, so following a link is instant
+    const id = window.setTimeout(() => void (page === 'home' ? loadPaper() : loadLanding()), 6000)
+    return () => clearTimeout(id)
   }, [page])
 
   return (
@@ -64,24 +57,14 @@ export function App() {
       <Defs />
       {page === 'home' && <Intro />}
       <Nav key={`nav-${page}`} page={page} />
-      {page === 'home' ? (
-        <main key="home">
-          <Hero />
-          <BlackBox />
-          <Breach />
-          <Layers />
-          <Lens />
-          <Reel />
-          <Answer />
-          <Proof />
-          <Roadmap />
-          <Finale />
-        </main>
-      ) : (
-        <main key="paper">
-          <Whitepaper />
-        </main>
-      )}
+      {/* the fallback keeps the footer below the fold while a page's code arrives */}
+      <Suspense fallback={<main className="min-h-[100svh]" />}>
+        {page === 'home' ? (
+          <main key="home"><Landing /></main>
+        ) : (
+          <main key="paper"><Whitepaper /></main>
+        )}
+      </Suspense>
       <Footer />
       <div className="grain" aria-hidden="true" />
       <Cursor />
