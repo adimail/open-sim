@@ -656,7 +656,6 @@ function paletteItems() {
     { t: "Issue a SIM", k: "page", sub: "Setup, part 4", run: () => go("bench") },
     { t: "Subscribers", k: "page", run: () => go("subs") },
     ...STATIONS.map((x, i) => ({ t: `${x.n} ${x.t}`, k: "step", sub: i > sg ? "locked: finish the step before" : x.s, off: i > sg || !connected() || !ready(), run: () => go("bench", i) })),
-    { t: "Ask Simi, the helper", k: "action", run: () => simiShow(true) },
     { t: S.trace ? "Hide the wire log" : "Show the wire log", k: "action", run: () => { S.trace = !S.trace; localStorage.setItem("opensim.wirelog", S.trace ? "on" : "off"); go("bench"); } },
     ...rows.map(r => ({ t: r.label || r.imsi, k: "SIM", sub: `${imsiFmt(r.imsi)} · ${r.fp} · ${r.result || "not tested"}`,
                         run: () => { S.q = r.imsi; $("subs-q").value = r.imsi; go("subs"); } })),
@@ -676,38 +675,6 @@ function renderPalette() {
 function openPalette() { $("cmdk").hidden = false; $("cmdk-in").value = ""; S.pi = 0; renderPalette(); $("cmdk-in").focus(); }
 function closePalette() { $("cmdk").hidden = true; }
 function pick(x) { if (!x) return; closePalette(); x.run(); }
-
-// ---------------------------------------------------------------- Simi, the helper
-S.simi = { msgs: [], busy: false };
-const SIMI_SUGG = { setup: ["What do I do first?", "What is MCC and MNC?", "Do I need Software?"], issue: ["What does this step do?", "What are the 4 checks?", "What is a key fingerprint?"],
-                    home: ["How do I issue a SIM?", "What does 'on the network' mean?"], subs: ["What does Retire do?", "What is in a certificate?"] };
-const simiPage = () => S.view === "setup" ? (S.open === "issue" && ready() ? "issue" : "setup") : S.view;
-const simiFmt = t => esc(t).replace(/\*\*(.+?)\*\*/g, "<b>$1</b>").replace(/`([^`]+)`/g, '<span class="mono">$1</span>').replace(/\n/g, "<br>");
-function renderSimi() {
-  const m = S.simi.msgs;
-  $("simi-log").innerHTML = (m.length ? "" : `<div class="sm bot">Hi, I'm Simi. Ask me anything about this app: what a page is for, what to click next, or what a word means.</div>`)
-    + m.map(x => `<div class="sm ${x.role === "user" ? "me" : x.err ? "bot err" : "bot"}">${simiFmt(x.content)}</div>`).join("")
-    + (S.simi.busy ? `<div class="sm bot typing"><i></i><i></i><i></i></div>` : "");
-  $("simi-log").scrollTop = $("simi-log").scrollHeight;
-  $("simi-sugg").innerHTML = m.length ? "" : (SIMI_SUGG[simiPage()] || SIMI_SUGG.home).map(q => `<button type="button" class="chipq">${esc(q)}</button>`).join("");
-  document.querySelectorAll("#simi-sugg .chipq").forEach(b => b.onclick = () => askSimi(b.textContent));
-  $("simi-send").disabled = S.simi.busy;
-}
-async function askSimi(q) {
-  q = (q || "").trim(); if (!q || S.simi.busy) return;
-  S.simi.msgs.push({ role: "user", content: q }); S.simi.busy = true; $("simi-in").value = ""; renderSimi();
-  try {
-    const r = await fetch("/api/simi", { method: "POST", headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ page: simiPage(), messages: S.simi.msgs.filter(x => !x.err).map(({ role, content }) => ({ role, content })) }) });
-    const j = await r.json();
-    S.simi.msgs.push(j.error ? { role: "assistant", content: j.error, err: true } : { role: "assistant", content: j.answer });
-  } catch (e) { S.simi.msgs.push({ role: "assistant", content: "I can't reach the station right now.", err: true }); }
-  S.simi.busy = false; renderSimi(); $("simi-in").focus();
-}
-const simiShow = on => { $("simi").hidden = !on; $("simi-open").hidden = on; if (on) { renderSimi(); $("simi-in").focus(); } };
-$("simi-open").onclick = () => simiShow(true);
-$("simi-close").onclick = () => simiShow(false);
-$("simi-form").onsubmit = e => { e.preventDefault(); askSimi($("simi-in").value); };
 
 // ---------------------------------------------------------------- actions
 async function run(fn) {
@@ -764,7 +731,6 @@ $("subs-q").oninput = e => { S.q = e.target.value; renderSubs(); };
 document.addEventListener("keydown", e => {
   if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k") { e.preventDefault(); $("cmdk").hidden ? openPalette() : closePalette(); return; }
   if (e.key === "Escape" && !$("cmdk").hidden) { closePalette(); return; }
-  if (e.key === "Escape" && !$("simi").hidden) { simiShow(false); return; }
   if (e.key === "Escape" && S.sysOpen) { S.sysOpen = false; S.newSecret = null; rerender(); }
 });
 $("search-open").onclick = openPalette;

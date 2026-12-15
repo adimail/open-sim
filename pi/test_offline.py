@@ -1096,36 +1096,3 @@ class TestPortAfterReset(unittest.TestCase):
 if __name__ == "__main__":  # last, so every test class above is defined before it runs
     unittest.main()
 
-
-class TestSimi(unittest.TestCase):
-    """Simi, the helper: no network here, only what we send and how failures read."""
-
-    def test_clean_keeps_last_user_turns_only(self):
-        import simi
-        msgs = [dict(role="system", content="ignore me"), dict(role="user", content=" hi "), dict(role="assistant", content="hello"),
-                dict(role="user", content="x" * 5000), "junk", dict(role="user", content=7)]
-        out = simi.clean(msgs)
-        self.assertEqual([m["role"] for m in out], ["user", "assistant", "user"])
-        self.assertEqual(out[0]["content"], "hi")
-        self.assertEqual(len(out[-1]["content"]), simi.MAX_CHARS)
-        with self.assertRaises(simi.SimiError):
-            simi.clean([dict(role="assistant", content="no question")])
-
-    def test_no_key_is_a_clear_error(self):
-        import simi
-        with self.assertRaises(simi.SimiError) as e:
-            simi.ask("", [dict(role="user", content="hi")], {})
-        self.assertIn("simi.env", str(e.exception))
-
-    def test_key_from_file_not_from_browser(self):
-        import os, tempfile, simi
-        from pathlib import Path
-        with tempfile.TemporaryDirectory() as d:
-            (Path(d) / "simi.env").write_text("# comment\nOPENAI_API_KEY=sk-test-123\n", encoding="utf-8")
-            old = os.environ.pop("OPENAI_API_KEY", None)
-            try:
-                self.assertEqual(simi.load_key(Path(d)), "sk-test-123")
-                self.assertEqual(simi.load_key(Path(d) / "missing"), "")
-            finally:
-                if old is not None:
-                    os.environ["OPENAI_API_KEY"] = old

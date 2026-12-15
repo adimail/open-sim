@@ -856,32 +856,6 @@ body.collapsed .side nav .nbadge[hidden] { display: none !important; }
 body > main.subs, .subs, .setup, .home { margin: 0; justify-self: start; }
 .topbar { padding-left: var(--gut); }
 
-/* ---------- Simi, the helper ---------- */
-.toasts { bottom: 84px; }
-.simi-av { width: 30px; height: 30px; border-radius: 50%; display: grid; place-items: center; flex: none; background: var(--green); color: #fff; font-weight: 600; font-size: 15px; }
-.simi-fab { position: fixed; right: 24px; bottom: 24px; z-index: 25; display: inline-flex; align-items: center; gap: 10px; height: 48px; padding: 0 18px 0 9px;
-            border: 0; border-radius: 999px; background: var(--carbon); color: var(--paper); font-size: 15px; font-weight: 600; cursor: pointer;
-            box-shadow: 0 12px 28px -10px rgba(32, 35, 31, .6); transition: transform .15s ease; }
-.simi-fab:hover { transform: translateY(-2px); } .simi-fab:focus-visible { outline: none; box-shadow: var(--ring); }
-.simi { position: fixed; right: 24px; bottom: 24px; z-index: 35; width: min(400px, calc(100vw - 32px)); height: min(580px, calc(100vh - 110px));
-        display: flex; flex-direction: column; background: var(--panel); border: 1px solid var(--line); border-radius: 18px;
-        box-shadow: var(--shadow-lg), 0 30px 70px -30px rgba(0, 0, 0, .45); overflow: hidden; animation: rise .2s cubic-bezier(.22, 1, .36, 1); }
-.simi-head { display: flex; align-items: center; gap: 11px; padding: 14px 14px 14px 18px; border-bottom: 1px solid var(--line); background: #fff; }
-.simi-head div { flex: 1; display: grid; line-height: 1.3; } .simi-head b { font-size: 16px; } .simi-head small { font-size: 13px; color: var(--ink3); }
-.simi-log { flex: 1; overflow: auto; padding: 16px; display: flex; flex-direction: column; gap: 10px; }
-.sm { max-width: 86%; padding: 10px 14px; border-radius: 14px; font-size: 15px; line-height: 1.5; overflow-wrap: anywhere; }
-.sm.bot { align-self: flex-start; background: #fff; border: 1px solid var(--line); border-bottom-left-radius: 4px; }
-.sm.me { align-self: flex-end; background: var(--carbon); color: var(--paper); border-bottom-right-radius: 4px; }
-.sm.err { background: var(--red-bg); border-color: rgba(182, 93, 73, .35); color: var(--red-ink); }
-.typing { display: flex; gap: 5px; padding: 14px; } .typing i { width: 7px; height: 7px; border-radius: 50%; background: var(--ink3); animation: pulse 1s ease-in-out infinite; }
-.typing i:nth-child(2) { animation-delay: .15s; } .typing i:nth-child(3) { animation-delay: .3s; }
-.simi-sugg { display: flex; flex-wrap: wrap; gap: 8px; padding: 0 16px 12px; } .simi-sugg:empty { display: none; }
-.chipq { border: 1px solid var(--line); background: #fff; border-radius: 999px; padding: 8px 13px; font-size: 14px; cursor: pointer; color: var(--carbon); }
-.chipq:hover { border-color: var(--machined); }
-.simi-form { display: flex; gap: 8px; padding: 12px; border-top: 1px solid var(--line); background: #fff; }
-.simi-form .field { flex: 1; width: auto; }
-@media (prefers-reduced-motion: reduce) { .simi, .simi-fab, .typing i { animation: none; transition: none; } }
-
 /* ---------- logo ---------- */
 .logo-mark { width: 27px; height: auto; display: block; }
 .logo-full { height: 26px; width: auto; display: block; flex: none; padding-right: 18px; margin-right: 2px; border-right: 1px solid var(--line); }
@@ -897,14 +871,3 @@ body > main.subs, .subs, .setup, .home { margin: 0; justify-self: start; }
 .wordmark { font-family: "Space Mono", var(--mono); font-weight: 700; font-size: 17px; letter-spacing: .06em; color: var(--carbon); white-space: nowrap;
             padding-right: 18px; border-right: 1px solid var(--line); line-height: 26px; }
 @media (max-width: 700px) { .wordmark { display: none; } }
-/* Simi's avatar: the stag, light on green */
-.simi-av .stag-mark { width: 19px; background: #fff; }
-/* Simi in the theme's own ink and paper (no extra green) */
-.simi-av { background: var(--carbon); border: 1px solid var(--carbon); }
-.simi-av .stag-mark { width: 20px; background: var(--paper); }
-.simi-fab .simi-av { background: var(--paper); border-color: var(--paper); }
-.simi-fab .simi-av .stag-mark { background: var(--carbon); }
-.simi-fab { background: var(--carbon); }
-.simi-head { background: var(--panel); }
-.simi-form { background: var(--panel); }
-.simi-log { background: var(--paper); }

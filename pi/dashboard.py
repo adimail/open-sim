@@ -25,7 +25,6 @@ from station import Station, StationError
 from trace import decode
 from walkthrough import Walkthrough
 from bench_setup import Setup, SetupError
-import simi
 
 HOST_OS = {"Darwin": "macOS"}.get(platform.system(), platform.system())
 
@@ -365,24 +364,6 @@ def create_app(board: Board) -> Flask:
     @app.post("/api/station/detect")
     def st_detect():
         return jsonify(board.st_call(board.station.detect))
-
-    @app.post("/api/simi")
-    def simi_ask():
-        """Simi, the helper: the question and where the user is go to OpenAI; never a key."""
-        body = request.get_json(silent=True) or {}
-        st = board.station.view(board.demo)
-        sim = st["sim"] or {}
-        su = board.setup.view()
-        context = dict(page=str(body.get("page", ""))[:40], board_connected=board.demo is not None, simulated=board.fake,
-                       setup_done=su["done"], setup_ready=su["ready"],
-                       network=dict(core=su["network"]["core"], mcc=su["network"]["mcc"], mnc=su["network"]["mnc"]),
-                       software_systems=len(su["systems"]),
-                       sim_on_bench=dict(step_done=st["stage"], of=5, label=sim.get("label"), key_origin=sim.get("key")) if sim else None,
-                       sims_issued=len(st["rows"]))
-        try:
-            return jsonify(answer=simi.ask(simi.load_key(HERE / "data"), body.get("messages"), context))
-        except simi.SimiError as e:
-            return jsonify(error=str(e))
 
     @app.post("/api/station/register")
     def st_register():
