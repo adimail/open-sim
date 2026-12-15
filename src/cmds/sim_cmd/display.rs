@@ -256,15 +256,13 @@ pub fn card(msg: &str) -> Card {
             page: Some((label.join(" "), vec![format!("number ..{}", tail), "label from the bench".to_string()])),
             ..mk(Tone::Info, "REGISTER", "", String::new())
         },
-        ["HOME", imsi, fp, key, saved, ok, refused, label @ ..] => {
+        ["HOME", imsi, fp, key, _saved, ok, refused, label @ ..] => {
             let title = if label.is_empty() { "NO LABEL".to_string() } else { label.join(" ") };
             let key = if *key == "chip" { "(chip)" } else { "(TEST)" };
-            let saved = if *saved == "yes" { "kept at power-off" } else { "not saved" };
             Card {
                 page: Some((title, vec![
                     format!("IMSI {}", imsi),
                     format!("key {} {}", fp, key),
-                    saved.to_string(),
                     format!("ok {}  blocked {}", ok, refused),
                 ])),
                 home: true,

@@ -72,7 +72,7 @@ function oledCard(text) {
   if (w.length === 6 && w[0] === "NEW" && w[1] === "KEY" && j.endsWith(" MADE IN CHIP")) return m("key", "Issue", "Key made", `${w[2]} born in this chip`);
   if (w.length >= 3 && w[0] === "LABEL") return { ...m("info", "Register", "", ""), page: [w.slice(2).join(" "), [`number ..${w[1]}`, "label from the bench"]] };
   if (w.length >= 7 && w[0] === "HOME") return { ...m("info", "Subscriber", "", ""), page: [w.slice(7).join(" ") || "No label",
-    [`IMSI ${w[1]}`, `key ${w[2]} (${w[3] === "chip" ? "chip" : "TEST"})`, w[4] === "yes" ? "kept at power-off" : "not saved", `ok ${w[5]}  blocked ${w[6]}`]] };
+    [`IMSI ${w[1]}`, `key ${w[2]} (${w[3] === "chip" ? "chip" : "TEST"})`, `ok ${w[5]}  blocked ${w[6]}`]] };
   if (w.length === 3 && w[0] === "IMSI" && w[1] === "SET") return m("info", "Register", "Number", `ends in ${w[2]}`);
   if (w[0] === "LOGIN" && w[1] === "OK") return m("ok", "Verify", "Login OK", "the network proved itself");
   if (j === "FAKE NETWORK BLOCKED") return m("blocked", "Verify", "Blocked", "fake network refused");
