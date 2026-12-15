@@ -3,6 +3,7 @@ import { BUBBLES, PROOF_CHECKS } from '../lib/content'
 import { gsap, reducedMotion, SCRUB } from '../lib/scroll'
 import { Thermal } from '../components/Thermal'
 import { Scramble } from '../components/Type'
+import { asset } from '../lib/paths'
 
 /** Where each bubble settles (percent of the cluster box) and how big it is. */
 const SPOTS = [
@@ -63,7 +64,7 @@ export function Proof() {
               <div key={b.k} className="pf-bubble absolute" style={{ left: `${p.x}%`, top: `${p.y}%`, width: `${p.s}%` }}>
                 <div className={`pf-float relative aspect-square rounded-full overflow-hidden grid place-items-center ${skin(b.skin)}`} style={{ animationDelay: `${-i * 1.3}s` }}>
                   {b.skin === 'half' && <span className="absolute inset-0" style={{ background: 'radial-gradient(circle, rgba(14,14,14,0.85) 30%, transparent 33%) 0 0 / 9px 9px' }} />}
-                  {b.skin === 'photo' && <span className="absolute inset-0 bg-cover bg-center" style={{ backgroundImage: 'url(/img/die.jpg)', filter: 'contrast(1.4) brightness(0.55)' }} />}
+                  {b.skin === 'photo' && <span className="absolute inset-0 bg-cover bg-center" style={{ backgroundImage: `url(${asset('img/die.jpg')})`, filter: 'contrast(1.4) brightness(0.55)' }} />}
                   {b.skin === 'thermal' && <Thermal className="absolute inset-0" hot={[0.8, 0.2]} heat={0.8} seed={61 + i} />}
                   <span className="relative flex flex-col items-center">
                     <span className={`grot font-[700] leading-none tracking-[-0.04em] text-[clamp(28px,4.4vw,80px)] ${b.skin === 'half' ? 'bg-paper px-2' : ''}`}>{b.v}</span>

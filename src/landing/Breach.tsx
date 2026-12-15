@@ -4,6 +4,7 @@ import { Slices } from '../components/Slices'
 import { Shatter } from '../components/Shatter'
 import { Thermal } from '../components/Thermal'
 import { Scramble } from '../components/Type'
+import { asset } from '../lib/paths'
 
 /** One word, broken the way the reference breaks "participation". */
 const BROKEN = ['se', 'cret', 'sec.', 'ret', 'se  c', '  ret', 'secr', '   et', 's e c', 'r e t', 'se', 'cr  et']
@@ -58,7 +59,7 @@ export function Breach() {
             <span className="aside-xl md:pr-[1vw]">of</span>
           </div>
           <div className="br-cell hidden md:block col-span-4 row-span-3 relative overflow-hidden border-r border-line">
-            <Slices src="/img/tower.jpg" n={16} seed={4} spread={380} className="br-tower absolute inset-0 photo" style={{ ['--g' as string]: 0 }} />
+            <Slices src={asset('img/tower.jpg')} n={16} seed={4} spread={380} className="br-tower absolute inset-0 photo" style={{ ['--g' as string]: 0 }} />
             <span className="coord absolute left-3 bottom-3 bg-paper px-1">TOWER 0471 · DISGUISED</span>
           </div>
           <div className="br-cell col-span-12 md:col-span-4 row-span-4 md:row-span-6 relative overflow-hidden">
@@ -78,7 +79,7 @@ export function Breach() {
             <span className="coord absolute left-3 top-3">VERIFIED?</span>
           </div>
           <div className="br-cell col-span-12 md:col-span-4 row-span-2 md:row-span-3 relative overflow-hidden border-t border-line md:border-r">
-            <Slices src="/img/die.jpg" n={12} seed={9} spread={300} className="br-die absolute inset-0 photo" style={{ ['--g' as string]: 0 }} />
+            <Slices src={asset('img/die.jpg')} n={12} seed={9} spread={300} className="br-die absolute inset-0 photo" style={{ ['--g' as string]: 0 }} />
             <Thermal className="absolute right-[8%] top-[12%] w-[18%] aspect-square" hot={[0.9, 0.1]} heat={0.7} seed={21} />
             <span className="coord absolute left-3 bottom-3 bg-paper px-1">DIE · DESIGN SECRET</span>
           </div>

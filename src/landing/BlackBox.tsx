@@ -3,6 +3,7 @@ import { gsap, reducedMotion, SCRUB } from '../lib/scroll'
 import { Halftone, type HalftoneCtl } from '../components/Halftone'
 import { Scramble } from '../components/Type'
 import { seeded } from '../lib/noise'
+import { asset } from '../lib/paths'
 
 /**
  * Chapter 2, after the reference's opening: a halftone earth glitches in, swells into a solid
@@ -78,7 +79,7 @@ export function BlackBox() {
         {/* the earth, which becomes a disc of ink */}
         <div className="absolute inset-0 grid place-items-center">
           <div className="bb-earth relative w-[min(66vmin,620px)] aspect-square md:translate-x-[8vw]">
-            <Halftone src="/img/earth.png" ctl={ctl} cell={8} className="absolute inset-0 w-full h-full" />
+            <Halftone src={asset('img/earth.png')} ctl={ctl} cell={8} className="absolute inset-0 w-full h-full" />
             <div className="bb-disc-text absolute inset-0 grid place-items-center pointer-events-none">
               <p className="mono font-bold text-bone text-[clamp(20px,3.4vmin,40px)] leading-[1.15] whitespace-pre">
                 {['    A hand-', 'ful of ma-', '    kers', '  hold the', '     keys.'].map((l, i) => <span key={i} className="ch-line block">{l}</span>)}

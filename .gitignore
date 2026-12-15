@@ -1,5 +1,6 @@
 node_modules/
 dist/
+*.tsbuildinfo
 .DS_Store
 # leftovers from the firmware branch (master), ignored here
 target/

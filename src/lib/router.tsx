@@ -1,13 +1,16 @@
 // Two pages, no router library: the path decides which page renders.
 import { useEffect, useState, type AnchorHTMLAttributes, type MouseEvent } from 'react'
+import { stripBase, withBase } from './paths'
 
 export const ROUTES = { home: '/', paper: '/how-it-works' } as const
 
 const EVENT = 'opensim:navigate'
 
+/** Go to a site path ("/how-it-works#sim"); the base is added here. */
 export function navigate(to: string) {
-  if (to === location.pathname + location.hash) return
-  history.pushState(null, '', to)
+  const url = withBase(to)
+  if (url === location.pathname + location.hash) return
+  history.pushState(null, '', url)
   window.dispatchEvent(new Event(EVENT))
 }
 
@@ -19,7 +22,7 @@ export function usePath() {
     window.addEventListener(EVENT, on)
     return () => { window.removeEventListener('popstate', on); window.removeEventListener(EVENT, on) }
   }, [])
-  return path.replace(/\/+$/, '') || '/'
+  return stripBase(path)
 }
 
 /** An in-site link: plain clicks change the page without a reload; modified clicks behave as usual. */
@@ -30,5 +33,5 @@ export function Link({ to, onClick, ...rest }: { to: string } & AnchorHTMLAttrib
     e.preventDefault()
     navigate(to)
   }
-  return <a href={to} onClick={click} {...rest} />
+  return <a href={withBase(to)} onClick={click} {...rest} />
 }

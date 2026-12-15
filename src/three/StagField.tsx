@@ -10,8 +10,9 @@ import { useEffect, useRef, type RefObject } from 'react'
 import { BufferGeometry, Float32BufferAttribute, OrthographicCamera, Points, Scene, ShaderMaterial, Vector2, WebGLRenderer } from 'three'
 import { loadImage, isTouch } from '../lib/noise'
 import { reducedMotion } from '../lib/scroll'
+import { asset } from '../lib/paths'
 
-const SRC = '/img/stag-poster.jpg'
+const SRC = asset('img/stag-poster.jpg')
 const IW = 691, IH = 919
 /** Places in the poster to leave out: its own printed words. (x, y, w, h) in image pixels. */
 const SKIP = [[30, 262, 200, 70], [455, 860, 236, 50]]

@@ -2,6 +2,7 @@ import { useEffect, useLayoutEffect, useRef } from 'react'
 import { gsap, reducedMotion, ScrollTrigger, SCRUB } from '../lib/scroll'
 import { Thermal } from '../components/Thermal'
 import { isTouch } from '../lib/noise'
+import { asset } from '../lib/paths'
 
 const CODE = `fn authenticate(rand, autn) -> Reply {
   let ak  = f5(K, rand);          // unmask
@@ -108,7 +109,7 @@ export function Lens() {
       <div className="ln-stage sticky top-0 h-[100svh] overflow-hidden">
         {/* ---------- the inside ---------- */}
         <div className="absolute inset-0 bg-[#0b0614]">
-          <div className="ln-die absolute inset-[-4%] bg-cover bg-center opacity-90" style={{ backgroundImage: 'url(/img/die.jpg)', filter: 'invert(1) contrast(1.5) brightness(0.9)' }} />
+          <div className="ln-die absolute inset-[-4%] bg-cover bg-center opacity-90" style={{ backgroundImage: `url(${asset('img/die.jpg')})`, filter: 'invert(1) contrast(1.5) brightness(0.9)' }} />
           {/* heat over the die */}
           <div className="absolute inset-0 mix-blend-color" style={{ background: 'radial-gradient(60% 70% at 30% 40%, #a6ff4d, transparent 70%), radial-gradient(50% 60% at 75% 60%, #d22fb0, transparent 70%), radial-gradient(40% 40% at 55% 25%, #ff7a2a, transparent 70%), #4e2bd0' }} />
           <Thermal className="absolute left-[44%] top-[40%] w-[9vmin] aspect-square" hot={[0.5, 0.5]} heat={0.5} seed={41} />

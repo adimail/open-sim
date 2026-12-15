@@ -5,6 +5,7 @@ import { Slices } from '../components/Slices'
 import { Thermal } from '../components/Thermal'
 import { Oled } from '../components/Oled'
 import { Chars, Scramble } from '../components/Type'
+import { asset } from '../lib/paths'
 
 /** Marbled ink: turbulence banded into black, grey, red and paper, drifting slowly. */
 function Marble({ id }: { id: string }) {
@@ -86,7 +87,7 @@ export function Reel() {
 
           {/* KEY over water */}
           <div className={`${card} w-full md:w-[48vw] bg-ink`}>
-            <Slices src="/img/waves.jpg" n={18} seed={2} spread={520} className="rl-waves absolute inset-0 photo-dark" style={{ ['--g' as string]: 0 }} />
+            <Slices src={asset('img/waves.jpg')} n={18} seed={2} spread={520} className="rl-waves absolute inset-0 photo-dark" style={{ ['--g' as string]: 0 }} />
             <span className="absolute right-[6%] bottom-[8%] stencil font-[900] text-[clamp(90px,13vw,240px)] leading-[0.8] text-paper mix-blend-difference">KEY</span>
             <div className="absolute left-[6%] top-[7%] max-w-[26ch] text-bone">
               <span className="label text-acid">01 · Born inside</span>
@@ -108,7 +109,7 @@ export function Reel() {
           {/* the disguised tower */}
           <div className={`${card} w-full md:w-[30vw] bg-paper`}>
             <div className="rl-photo-inner absolute inset-[-6%]">
-              <Slices src="/img/tower.jpg" n={20} seed={13} spread={260} className="rl-tower absolute inset-0 photo" style={{ ['--g' as string]: 0 }} />
+              <Slices src={asset('img/tower.jpg')} n={20} seed={13} spread={260} className="rl-tower absolute inset-0 photo" style={{ ['--g' as string]: 0 }} />
             </div>
             <div className="absolute left-[8%] top-[8%] bg-signal text-bone stencil font-[800] text-[clamp(40px,5vw,96px)] leading-[0.85] px-3 pt-1 -rotate-6">FAKE</div>
             <div className="absolute left-[8%] bottom-[7%] right-[8%] bg-paper p-4">

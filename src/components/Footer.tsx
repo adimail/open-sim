@@ -4,6 +4,7 @@ import { Link, ROUTES } from '../lib/router'
 import { reducedMotion, ScrollTrigger } from '../lib/scroll'
 import { loadImage } from '../lib/noise'
 import { RollText } from './RollText'
+import { asset } from '../lib/paths'
 
 const RAMP = [[166, 255, 77], [220, 255, 58], [255, 122, 42], [210, 47, 176], [78, 43, 208]]
 const pixel = ([r, g, b]: number[]) => (255 << 24) | (b << 16) | (g << 8) | r
@@ -82,7 +83,7 @@ function Stag() {
     el.addEventListener('pointermove', move); el.addEventListener('pointerleave', leave)
     const ro = new ResizeObserver(() => { build(); kick() })
     ro.observe(el)
-    loadImage('/img/stag-mark.png').then(im => { mark = im; build(); kick() })
+    loadImage(asset('img/stag-mark.png')).then(im => { mark = im; build(); kick() })
     return () => { cancelAnimationFrame(raf); st.kill(); io.disconnect(); ro.disconnect(); el.removeEventListener('pointermove', move); el.removeEventListener('pointerleave', leave) }
   }, [])
   return (

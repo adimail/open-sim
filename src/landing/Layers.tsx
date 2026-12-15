@@ -2,15 +2,16 @@ import { useLayoutEffect, useRef, type CSSProperties, type ReactNode } from 'rea
 import { LAYERS } from '../lib/content'
 import { gsap, reducedMotion, SCRUB } from '../lib/scroll'
 import { Thermal } from '../components/Thermal'
+import { asset } from '../lib/paths'
 
 /** Texture tiles that sit between the numerals, like the reference's photo-and-type grid. */
 const TEX: { style: CSSProperties; node?: ReactNode }[] = [
-  { style: { backgroundImage: 'url(/img/die.jpg)', backgroundSize: '320%', backgroundPosition: '20% 30%' } },
+  { style: { backgroundImage: `url(${asset('img/die.jpg')})`, backgroundSize: '320%', backgroundPosition: '20% 30%' } },
   { style: { background: 'radial-gradient(circle, #0e0e0e 34%, transparent 36%) 0 0 / 11px 11px, #dddcd9' } },
-  { style: { backgroundImage: 'url(/img/waves.jpg)', backgroundSize: '260%', backgroundPosition: '60% 40%' } },
+  { style: { backgroundImage: `url(${asset('img/waves.jpg')})`, backgroundSize: '260%', backgroundPosition: '60% 40%' } },
   { style: { background: 'repeating-linear-gradient(-45deg, #0e0e0e 0 9px, transparent 9px 18px)' } },
   { style: { background: '#0e0e0e' }, node: <Thermal className="absolute inset-[18%]" hot={[0.2, 0.2]} heat={0.8} seed={31} /> },
-  { style: { backgroundImage: 'url(/img/sim.jpg)', backgroundSize: '210%', backgroundPosition: '15% 45%' } },
+  { style: { backgroundImage: `url(${asset('img/sim.jpg')})`, backgroundSize: '210%', backgroundPosition: '15% 45%' } },
 ]
 const WORDS = ['TRUST', 'CODE', 'KEYS', 'SILICON', 'ALL OF IT']
 

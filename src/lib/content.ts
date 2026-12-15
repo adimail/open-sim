@@ -1,6 +1,8 @@
 // Every fact and line of copy on the site lives here, taken from the firmware branch's README,
 // docs/opensim.md, docs/website-brief.md and the applications notes. Pages only lay it out.
 
+import { asset } from './paths'
+
 export const REPO = 'https://github.com/adimail/open-sim'
 
 /* ------------------------------------------------------------------ landing */
@@ -292,10 +294,10 @@ export const CHAPTERS = [
 
 /** What the industries section swaps through: one loud word, one quiet line. */
 export const ANSWERS = [
-  { word: 'Robotics', img: '/img/robot.jpg', line: 'Robots, drones and guided vehicles on a private 5G network the factory runs, and SIMs it issues itself.' },
-  { word: 'Logistics', img: '/img/ship.jpg', line: 'Trackers on containers and trucks, with keys born on the device and position reports only the real container could sign.' },
-  { word: 'Infrastructure', img: '/img/die.jpg', line: 'Meters, sensors and chargers that run fifteen years in the field, and can still be questioned about what they did.' },
-  { word: 'Healthcare', img: '/img/monitor.jpg', line: 'Monitors and ward devices whose identity the hospital can verify, from a chip anyone can check.' },
+  { word: 'Robotics', img: asset('img/robot.jpg'), line: 'Robots, drones and guided vehicles on a private 5G network the factory runs, and SIMs it issues itself.' },
+  { word: 'Logistics', img: asset('img/ship.jpg'), line: 'Trackers on containers and trucks, with keys born on the device and position reports only the real container could sign.' },
+  { word: 'Infrastructure', img: asset('img/die.jpg'), line: 'Meters, sensors and chargers that run fifteen years in the field, and can still be questioned about what they did.' },
+  { word: 'Healthcare', img: asset('img/monitor.jpg'), line: 'Monitors and ward devices whose identity the hospital can verify, from a chip anyone can check.' },
 ] as const
 
 /** The numbers that float in on the proof section. */
