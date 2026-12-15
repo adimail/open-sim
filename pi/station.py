@@ -16,10 +16,11 @@ import json
 import time
 from pathlib import Path
 
+from core import CoreError, make_record, test_record
 from network import Network
 from walkthrough import parse_info
 
-MCC_MNC = "00101"  # the official test network: country 001, network 01
+MCC_MNC = "00101"  # the official test network: country 001, network 01 (default; Setup can change it)
 CHECKS = ("login", "fake", "replay", "wrongkey")
 EXPECT = {"login": "ok", "fake": "blocked", "replay": "blocked", "wrongkey": "blocked"}
 EXPECT_REPLY = {"login": "accepted · DB 08 …", "fake": "refused · 98 62", "replay": "refused · DC 0E …",
@@ -54,6 +55,7 @@ class Station:
         self.evidence = {}  # {check: the chip's exact reply}
         self.port = ""
         self.simulated = False
+        self.plmn = MCC_MNC  # the IMSI prefix: MCC + MNC, from the bench setup
 
     # ---------------------------------------------------------------- storage (no keys)
     def _save(self):
@@ -66,8 +68,9 @@ class Station:
         return next((r for r in self.rows if r["imsi"] == imsi), None)
 
     def next_imsi(self) -> str:
-        used = [int(r["imsi"][5:]) for r in self.rows if r["imsi"].startswith(MCC_MNC)]
-        return MCC_MNC + str(max(used + [1]) + 1).zfill(10)  # …0001 is the public test SIM
+        p = self.plmn
+        used = [int(r["imsi"][len(p):]) for r in self.rows if r["imsi"].startswith(p)]
+        return p + str(max(used + [1]) + 1).zfill(15 - len(p))  # …0001 is the public test SIM
 
     # ---------------------------------------------------------------- 1. detect
     def detect(self, demo) -> dict:
@@ -150,6 +153,68 @@ class Station:
             self._save()
         return self.view(demo)
 
+    # ---------------------------------------------------------------- 5. connect to a network core
+    def _connectable(self, demo):
+        sim = self._current(demo)
+        r = self.row(sim["imsi"])
+        if not r or r["status"] != "active" or r["fp"] != sim["fp"] or not (r.get("result") or "").startswith("PASSED"):
+            raise StationError("Verify this SIM first: only a SIM that passed its acceptance test goes to a core.")
+        if demo.net.k_fp != sim["fp"]:
+            raise StationError("The station doesn't hold this SIM's key (was it restarted?). Issue a new key.")
+        return sim, r
+
+    def core_record(self, demo, core: str, op_kind: str, mcc: str = None, mnc: str = None) -> dict:
+        """The sealed subscriber record for the chosen core. Saved to disk: only which core,
+        the settings and the test result, never the record itself."""
+        sim, r = self._connectable(demo)
+        try:
+            rec = make_record(demo.net, sim["imsi"], r["label"], core, op_kind, mcc, mnc)
+        except CoreError as e:
+            raise StationError(str(e))
+        c = r.get("core") or {}
+        if (c.get("core"), c.get("op_kind")) != (core, op_kind):
+            r["core"] = dict(core=core, op_kind=op_kind, result=None, checked=None)
+            self._save()
+        return dict(record=rec)
+
+    def core_test(self, demo, core: str, op_kind: str, mcc: str = None, mnc: str = None) -> dict:
+        rec = self.core_record(demo, core, op_kind, mcc, mnc)["record"]
+        try:
+            checks = test_record(demo, rec)
+        except CoreError as e:
+            raise StationError(str(e))
+        passed = sum(c["ok"] for c in checks)
+        r = self.row(rec["imsi"])
+        r["core"].update(result=f"{'PASSED' if passed == len(checks) else 'FAILED'} {passed}/{len(checks)}",
+                         checked=now(), checks=checks)
+        self._save()
+        self.sim = parse_info(demo.link.info())
+        return dict(record=rec, checks=checks)
+
+    @staticmethod
+    def shared(r: dict) -> dict:
+        """What software systems may receive about a SIM (bench_setup.FIELDS): never a key."""
+        return dict(imsi=r["imsi"], label=r["label"], fingerprint=r["fp"], key_origin="made inside the chip (TRNG)",
+                    result=r.get("result"), core=(r.get("core") or {}).get("result"), issued=r.get("issued"),
+                    chip_counts=r.get("chip_counts"))
+
+    def connect(self, demo, setup, simulated: bool = False) -> dict:
+        """5. Connect: hand this SIM to everything chosen in Setup: the core, then each system."""
+        n = setup.network
+        out = self.core_test(demo, n["core"], n["op_kind"], n["mcc"], n["mnc"])
+        r = self.row(out["record"]["imsi"])
+        deliveries = [dict(id=s["id"], name=s["name"], kind=s["kind"], delivery=s["delivery"],
+                           **setup.deliver(s, self.shared(r), "sim.connected", simulated)) for s in setup.systems]
+        self.connected(r, out["checks"], deliveries)
+        return dict(out, deliveries=deliveries)
+
+    def connected(self, r: dict, checks: list, deliveries: list):
+        """Save the outcome of 5. Connect on the SIM's row: PASSED only if the core and every system did."""
+        ok = all(c["ok"] for c in checks) and all(d["ok"] for d in deliveries)
+        r["connect"] = dict(result="PASSED" if ok else "FAILED", at=now(), core=(r.get("core") or {}).get("result"),
+                            systems=[dict(name=d["name"], ok=d["ok"], evidence=d["evidence"]) for d in deliveries])
+        self._save()
+
     # ---------------------------------------------------------------- retire
     def retire(self, demo, imsi: str) -> dict:
         r = self.row(imsi)
@@ -186,6 +251,8 @@ class Station:
                     stage = 3
                     if reg["result"] and reg["result"].startswith("PASSED"):
                         stage = 4
+                        if (reg.get("connect") or {}).get("result") == "PASSED":
+                            stage = 5
         v = None
         if self.verify is not None:
             res = self.verify

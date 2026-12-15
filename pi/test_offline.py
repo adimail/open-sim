@@ -1,4 +1,5 @@
 """Offline tests, no board needed:  python -m unittest test_offline -v"""
+import json
 import sys
 import types
 import unittest
@@ -272,6 +273,205 @@ class TestStation(unittest.TestCase):
         again = Station(self.path)  # the list survives a restart (without keys)
         self.assertEqual(again.rows[0]["label"], "Meter 7")
         self.assertEqual(again.rows[0]["result"], "PASSED 4/4")
+
+
+class TestConnectCore(unittest.TestCase):
+    """5. Connect: the sealed core record, its test against the chip, and the OsmoHLR importer."""
+
+    def setUp(self):
+        import tempfile
+        from pathlib import Path
+        from fake_sim import FakeLink
+        from login import Demo
+        from station import Station
+        from walkthrough import Walkthrough
+        self.dir = tempfile.TemporaryDirectory()
+        self.path = Path(self.dir.name) / "subs.json"
+        self.demo = Demo(FakeLink(), Network())
+        self.wt = Walkthrough(self.demo)
+        self.st = Station(self.path)
+        self.st.detect(self.demo)
+        self.wt.prepare("provision")
+        self.wt.send()
+        self.st.after_issue(self.demo, self.demo.net.k_fp)
+        self.st.register(self.demo, "Line 3 sensor")
+
+    def tearDown(self):
+        self.dir.cleanup()
+
+    def verify(self):
+        self.st.start_verify(self.demo)
+        for c in ("login", "fake", "replay", "wrongkey"):
+            self.wt.prepare(c)
+            self.st.record(c, self.wt.send()["result"]["tone"])
+        self.st.finish_verify(self.demo)
+
+    def test_refused_before_verify_and_for_unready_core(self):
+        from station import StationError
+        with self.assertRaises(StationError):
+            self.st.core_record(self.demo, "osmocom", "opc")
+        self.verify()
+        with self.assertRaises(StationError):
+            self.st.core_record(self.demo, "open5gs", "opc")
+
+    def test_record_is_sealed_and_opens_to_the_sims_key(self):
+        import json
+        from core import CoreError, open_record
+        self.verify()
+        rec = self.st.core_record(self.demo, "osmocom", "opc")["record"]
+        k, opc = open_record(rec)
+        self.assertEqual(fingerprint(k), self.st.sim["fp"])
+        self.assertEqual(opc, self.demo.net.m.opc)
+        self.assertNotIn(k.hex(), json.dumps(rec))  # no plain key in the record
+        self.assertNotIn(opc.hex(), json.dumps(rec))
+        self.assertEqual(open_record(self.st.core_record(self.demo, "osmocom", "op")["record"])[1], opc)
+        with self.assertRaises(CoreError):
+            open_record(rec, b"wrong-transport!")
+
+    def test_core_login_resyncs_then_replay_is_refused(self):
+        self.verify()
+        v = self.st.core_test(self.demo, "osmocom", "opc")
+        first, replay = v["checks"]
+        self.assertTrue(first["ok"] and replay["ok"])
+        self.assertIn("DC 0E → resync", first["evidence"])  # a new core starts at SQN 0
+        self.assertEqual(self.st.view(self.demo)["stage"], 4)  # 5 needs Connect: core and every system
+        saved = self.path.read_text()
+        self.assertIn("PASSED 2/2", saved)
+        self.assertNotIn(v["record"]["k_sealed"], saved)  # the record is not kept on disk
+        self.wt.prepare("login")  # the station's own network still logs in afterwards
+        self.assertEqual(self.wt.send()["result"]["tone"], "ok")
+
+    def test_importer_pushes_to_a_vty_and_dry_run_hides_keys(self):
+        import io, json, os, socket, threading
+        from contextlib import redirect_stdout
+        import core_import
+        from core import open_record
+        self.verify()
+        rec = self.st.core_record(self.demo, "osmocom", "opc")["record"]
+        k, opc = open_record(rec)
+        got = []
+        srv = socket.socket(); srv.bind(("127.0.0.1", 0)); srv.listen(1)
+
+        def serve():  # a tiny stand-in for OsmoHLR's console
+            c, _ = srv.accept()
+            c.sendall(b"Welcome to the OsmoHLR VTY\r\nOsmoHLR> ")
+            buf = b""
+            while True:
+                d = c.recv(4096)
+                if not d:
+                    break
+                buf += d
+                while b"\r\n" in buf:
+                    line, buf = buf.split(b"\r\n", 1)
+                    got.append(line.decode())
+                    c.sendall(b"\r\nOsmoHLR# ")
+            c.close()
+        t = threading.Thread(target=serve, daemon=True); t.start()
+        path = os.path.join(self.dir.name, "rec.json")
+        with open(path, "w", encoding="utf-8") as f:
+            json.dump(rec, f)
+        out = io.StringIO()
+        with redirect_stdout(out):
+            self.assertEqual(core_import.main([path, "--dry-run"]), 0)
+        self.assertNotIn(k.hex(), out.getvalue())
+        with redirect_stdout(io.StringIO()):
+            self.assertEqual(core_import.main([path, "--vty", f"127.0.0.1:{srv.getsockname()[1]}"]), 0)
+        t.join(2); srv.close()
+        self.assertEqual(got, ["enable", f"subscriber imsi {rec['imsi']} create",
+                               f"subscriber imsi {rec['imsi']} update aud3g milenage k {k.hex()} opc {opc.hex()}"])
+
+
+class TestSetupAndConnect(TestConnectCore):
+    """00 Setup (computer, network, software) and 05 Connect delivering to all of them."""
+
+    def setUp(self):
+        from pathlib import Path
+        import tempfile
+        from bench_setup import Setup
+        self._sdir = tempfile.TemporaryDirectory()
+        self.setup_obj = Setup(Path(self._sdir.name) / "setup.json")
+        super().setUp()
+
+    def tearDown(self):
+        super().tearDown()
+        self._sdir.cleanup()
+
+    def test_ready_needs_computer_and_network(self):
+        su = self.setup_obj
+        self.assertFalse(su.ready)
+        self.assertFalse(su.view()["ready"])
+        su.set_network("osmocom", "001", "01", "opc")
+        self.assertFalse(su.ready, "network alone is not enough")
+        su.set_computer(dict(ok=False, os="Linux"))
+        self.assertFalse(su.ready, "a failed link check is not enough")
+        su.set_computer(dict(ok=True, os="Linux"))
+        self.assertTrue(su.ready)
+        self.assertTrue(su.view()["ready"])
+
+    def receiver(self, secret):
+        import threading
+        from http.server import HTTPServer
+        from webhook_receiver import make_handler
+        got = []
+        srv = HTTPServer(("127.0.0.1", 0), make_handler(secret, log=got.append))
+        threading.Thread(target=srv.serve_forever, daemon=True).start()
+        self.addCleanup(srv.server_close)
+        self.addCleanup(srv.shutdown)
+        return f"http://127.0.0.1:{srv.server_port}/opensim", got
+
+    def test_setup_validates_and_never_offers_a_key(self):
+        from bench_setup import FIELDS, SetupError
+        su = self.setup_obj
+        for bad in [("open5gs", "001", "01", "opc"), ("osmocom", "01", "01", "opc"), ("osmocom", "001", "1", "opc")]:
+            with self.assertRaises(SetupError):
+                su.set_network(*bad)
+        with self.assertRaises(SetupError):
+            su.add_system("Inventory", "Inventory", "webhook", "", ["imsi"])  # webhook needs an address
+        s = su.add_system("Inventory", "Inventory", "pull", "", ["imsi", "key", "k_sealed", "label"])
+        self.assertEqual(s["fields"], ["imsi", "label"])  # unknown fields (and any key) are dropped
+        self.assertFalse(any("key" == f or "sealed" in f for f in FIELDS))
+        w = su.add_system("MES", "Factory MES", "webhook", "http://127.0.0.1:9/x", ["imsi"])
+        self.assertNotIn(w["secret"], json.dumps(su.view()))  # the view never shows a secret
+
+    def test_network_code_sets_the_imsi_prefix(self):
+        from station import Station
+        st = Station(self.path.with_name("other.json"))
+        st.plmn = "99970"
+        self.assertEqual(st.next_imsi(), "999700000000002")
+        st.plmn = "310410"
+        self.assertEqual(st.next_imsi(), "310410000000002")
+
+    def test_connect_delivers_to_core_and_systems(self):
+        self.verify()
+        su = self.setup_obj
+        wh = su.add_system("Plant inventory", "Inventory", "webhook", "http://placeholder", ["imsi", "label", "fingerprint"])
+        wh["url"], got = self.receiver(wh["secret"])
+        su.add_system("MES", "Factory MES", "pull", "", ["imsi", "result"])
+        v = self.st.connect(self.demo, su)
+        self.assertTrue(all(c["ok"] for c in v["checks"]))
+        self.assertEqual([(d["name"], d["ok"], d["evidence"]) for d in v["deliveries"]],
+                         [("Plant inventory", True, "HTTP 200"), ("MES", True, "ready at /api/v1/subscribers")])
+        self.assertEqual(len(got), 1)
+        self.assertTrue(got[0].startswith("sim.connected"))
+        self.assertIn('"label": "Line 3 sensor"', got[0])
+        self.assertNotIn("result", got[0])  # only the chosen fields
+        self.assertEqual(self.st.view(self.demo)["stage"], 5)
+
+    def test_wrong_secret_is_refused_and_connect_fails(self):
+        self.verify()
+        su = self.setup_obj
+        wh = su.add_system("Inventory", "Inventory", "webhook", "http://placeholder", ["imsi"])
+        wh["url"], got = self.receiver("not-the-secret")
+        v = self.st.connect(self.demo, su)
+        self.assertEqual(v["deliveries"][0]["evidence"], "HTTP 401")
+        self.assertEqual(self.st.row(v["record"]["imsi"])["connect"]["result"], "FAILED")
+        self.assertEqual(self.st.view(self.demo)["stage"], 4)
+
+    def test_record_refused_for_a_sim_on_another_network(self):
+        from station import StationError
+        self.verify()
+        with self.assertRaises(StationError):
+            self.st.core_record(self.demo, "osmocom", "opc", "999", "70")
 
 
 class TestInstrument(unittest.TestCase):
@@ -893,5 +1093,109 @@ class TestPortAfterReset(unittest.TestCase):
         with mock.patch("sim_link.sys.platform", "win32"):
             self.assertEqual(sim_link.dashboard_port(), "COM8")
 
+class TestPr6Fixes(unittest.TestCase):
+    """Bugs found in review of PR #6, each pinned by a test."""
+
+    def setUp(self):
+        import tempfile
+        from pathlib import Path
+        import dashboard
+        from bench_setup import Setup
+        self.dir = tempfile.TemporaryDirectory()
+        d = Path(self.dir.name)
+        self.b = dashboard.Board("simulated", fake=True)
+        self.b.station.path, self.b.station.rows = d / "s.json", []
+        self.b.setup = Setup(d / "setup.json")
+        self.b.connect()
+        self.c = dashboard.create_app(self.b).test_client()
+
+    def tearDown(self):
+        self.dir.cleanup()
+
+    def post(self, path, body=None):
+        return self.c.post(path, json=body or {}).get_json()
+
+    def setup_bench(self):
+        self.post("/api/setup/computer/check")
+        self.post("/api/setup/network", dict(core="osmocom", mcc="001", mnc="01", op_kind="opc"))
+
+    def issue_and_verify(self):
+        self.post("/api/station/detect")
+        self.post("/api/wt/prepare/provision"); self.post("/api/wt/send")
+        self.post("/api/station/register", {"label": "L"})
+        self.post("/api/station/verify/start")
+        for ck in ("login", "fake", "replay", "wrongkey"):
+            self.post("/api/wt/prepare/" + ck); self.post("/api/wt/send")
+        self.post("/api/station/verify/finish")
+
+    def test_a_hung_system_does_not_freeze_the_other_buttons(self):
+        import socket, threading, time
+        hang = socket.socket(); hang.bind(("127.0.0.1", 0)); hang.listen(5)  # accepts, never answers
+        self.addCleanup(hang.close)
+        self.setup_bench()
+        self.post("/api/setup/systems", dict(name="Hung MES", kind="Factory MES", delivery="webhook",
+                                             url=f"http://127.0.0.1:{hang.getsockname()[1]}/x", fields=["imsi"]))
+        self.issue_and_verify()
+        done = {}
+        t = threading.Thread(target=lambda: done.update(r=self.post("/api/deliver/run")))
+        t.start(); time.sleep(0.5)
+        t0 = time.time()
+        self.post("/api/station/detect")
+        self.assertLess(time.time() - t0, 2.0, "Detect waited for the webhook")
+        t.join()
+        r = done["r"]
+        self.assertEqual([c["ok"] for c in r["checks"]], [True, True])
+        self.assertFalse(r["deliveries"][0]["ok"])  # the hung system is reported, not hidden
+        self.assertEqual(r["station"]["rows"][0]["connect"]["result"], "FAILED")
+        self.assertFalse(r["setup"]["systems"][0]["last"]["ok"])
+
+    def test_connect_needs_setup(self):
+        self.issue_and_verify()  # (register is refused without Setup, so nothing to connect)
+        r = self.post("/api/deliver/run")
+        self.assertIn("Finish Setup first", r["error"])
+
+    def test_send_test_reports_and_records(self):
+        self.setup_bench()
+        sid = self.post("/api/setup/systems", dict(name="MES", kind="Factory MES", delivery="pull", url="", fields=["imsi"]))["added"]
+        r = self.post(f"/api/setup/systems/{sid}/test")
+        self.assertTrue(r["test"]["ok"])
+        self.assertEqual(r["setup"]["systems"][0]["last"]["event"], "test")
+        self.assertIn("No such system", self.post("/api/setup/systems/nope/test")["error"])
+
+    def test_transport_key_file_keeps_every_byte(self):
+        from core_import import read_kt
+        from core import CoreError
+        tricky = bytes.fromhex("0a223344556677889900aabbccddee20")  # starts with a newline, ends with a space
+        self.assertEqual(read_kt(tricky), tricky)
+        self.assertEqual(read_kt(b"  " + tricky.hex().encode() + b"\n"), tricky)
+        for bad in (b"", b"123", tricky + b"\n", b"zz" * 16):
+            with self.assertRaises(CoreError):
+                read_kt(bad)
+
+    def test_receiver_answers_bad_requests(self):
+        import http.client, threading
+        from http.server import HTTPServer
+        from webhook_receiver import make_handler
+        from bench_setup import sign
+        got = []
+        srv = HTTPServer(("127.0.0.1", 0), make_handler("s3cret", log=got.append))
+        threading.Thread(target=srv.serve_forever, daemon=True).start()
+        self.addCleanup(srv.server_close); self.addCleanup(srv.shutdown)
+
+        def send(body, headers):
+            c = http.client.HTTPConnection("127.0.0.1", srv.server_port, timeout=5)
+            try:
+                c.request("POST", "/opensim", body=body, headers=headers)
+                return c.getresponse().status
+            finally:
+                c.close()
+        self.assertEqual(send(b"{}", {"Content-Length": "abc"}), 400)
+        self.assertEqual(send(b"not json", {"X-OpenSIM-Signature": sign("s3cret", b"not json")}), 400)
+        self.assertEqual(send(b"{}", {"X-OpenSIM-Signature": "sha256=00"}), 401)
+        ok = b'{"event": "sim.connected", "sim": {"imsi": "001010000000002"}}'
+        self.assertEqual(send(ok, {"X-OpenSIM-Signature": sign("s3cret", ok)}), 200)
+
+
 if __name__ == "__main__":  # last, so every test class above is defined before it runs
     unittest.main()
+
