@@ -53,6 +53,9 @@ def parse_info(line: str) -> dict:
                 vault=d.get("VAULT"), shell=d.get("SHELL"))  # process IDs: the key lives apart from the shell
 
 
+IDLE_HOME_S = 15  # seconds without a chip command before the SIM shows its home page
+
+
 class Board:
     def __init__(self, port: str, fake: bool = False):
         self.fake = fake
@@ -66,6 +69,7 @@ class Board:
         self.sim_t = None  # when self.sim was last read from the chip
         self.lock = threading.Lock()
         self.net = Network()  # keeps its SQN across reconnects
+        threading.Thread(target=self._idle_home, daemon=True).start()
         self.was_present = True  # set False by an unplug; the next plug-in connects by itself
         self.connecting = False
         self.plug_lock = threading.Lock()  # guards the was_present / connecting check-and-set
@@ -135,6 +139,27 @@ class Board:
             except Exception:
                 self._close()
                 self.error = "The Dabao is not answering. Press RESET on the board, wait 5 s, then click Reconnect."
+
+    def _idle_home(self):
+        """When the bench has been quiet for IDLE_HOME_S, ask the SIM once to draw its home page
+        (label, number, key, counts). One command, sent only while nothing else is running."""
+        while True:
+            time.sleep(1)
+            link = self.link
+            if self.fake and not self.demo:
+                continue
+            if not link or not link.home_due or time.monotonic() - link.last_t < IDLE_HOME_S:
+                continue
+            if not self.lock.acquire(blocking=False):
+                continue
+            try:
+                if self.link is link and link.home_due:
+                    link.home()
+                    self._readback()
+            except (SimError, serial.SerialException, OSError):
+                pass  # the next real command reports a lost board
+            finally:
+                self.lock.release()
 
     def _auto_connect(self):
         """After a plug-in: let the board settle 5 s (rushed `boot` can wedge the bootloader),

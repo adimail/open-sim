@@ -74,7 +74,7 @@ pub const SW_CLA: u16 = 0x6E00;
 
 const HEX: &[u8; 16] = b"0123456789ABCDEF";
 
-pub const USAGE: &str = "sim [info|detect|apdu <hex>|admin [<answer>]|provision|test-key|imsi <15 digits>|summary|screen|trace]";
+pub const USAGE: &str = "sim [info|detect|apdu <hex>|admin [<answer>]|provision|test-key|imsi <15 digits>|summary|screen|trace|label <text>|home]";
 
 pub fn to_hex(bytes: &[u8]) -> String {
     let mut s = String::with_capacity(bytes.len() * 2);

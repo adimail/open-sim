@@ -238,16 +238,39 @@ pub struct Card {
     pub sub: String,
     /// The SIM's own counts, for the results card: (accepted, refused).
     pub counts: Option<(u32, u32)>,
+    /// A page instead of icon + big word: a title (the label) and up to 4 lines of detail.
+    pub page: Option<(String, Vec<String>)>,
+    /// The idle home page: not a step, so it stays off the session timeline.
+    pub home: bool,
 }
 
 /// The card for one of the SIM's screen messages (screen.rs). Unknown text still shows: as a
 /// plain card, word-wrapped.
 pub fn card(msg: &str) -> Card {
     let w: Vec<&str> = msg.split_whitespace().collect();
-    let mk = |tone, tag, head: &str, sub: String| Card { tone, tag, head: head.to_string(), sub, counts: None };
+    let mk = |tone, tag, head: &str, sub: String| Card { tone, tag, head: head.to_string(), sub, counts: None, page: None, home: false };
     match w.as_slice() {
         ["SIM", "READY", "KEY", fp] => mk(Tone::Ok, "DETECTED", "READY", format!("key {}", fp)),
-        ["NEW", "KEY", fp, "MADE", "IN", "CHIP"] => mk(Tone::Key, "ISSUE", "NEW KEY", format!("{} made in this chip", fp)),
+        ["NEW", "KEY", fp, "MADE", "IN", "CHIP"] => mk(Tone::Key, "ISSUE", "KEY MADE", format!("{} born in this chip", fp)),
+        ["LABEL", tail, label @ ..] if !label.is_empty() => Card {
+            page: Some((label.join(" "), vec![format!("number ..{}", tail), "label from the bench".to_string()])),
+            ..mk(Tone::Info, "REGISTER", "", String::new())
+        },
+        ["HOME", imsi, fp, key, saved, ok, refused, label @ ..] => {
+            let title = if label.is_empty() { "NO LABEL".to_string() } else { label.join(" ") };
+            let key = if *key == "chip" { "(chip)" } else { "(TEST)" };
+            let saved = if *saved == "yes" { "kept at power-off" } else { "not saved" };
+            Card {
+                page: Some((title, vec![
+                    format!("IMSI {}", imsi),
+                    format!("key {} {}", fp, key),
+                    saved.to_string(),
+                    format!("ok {}  blocked {}", ok, refused),
+                ])),
+                home: true,
+                ..mk(Tone::Info, "SUBSCRIBER", "", String::new())
+            }
+        }
         ["IMSI", "SET", n] => mk(Tone::Info, "REGISTER", "NUMBER", format!("ends in {}", n)),
         ["LOGIN", "OK", ..] => mk(Tone::Ok, "VERIFY", "LOGIN OK", "the network proved itself".to_string()),
         ["FAKE", "NETWORK", "BLOCKED"] => mk(Tone::Blocked, "VERIFY", "BLOCKED", "fake network refused".to_string()),
@@ -275,7 +298,19 @@ fn header(c: &mut Canvas, left: &str, right: &str) {
 
 fn draw_card(c: &mut Canvas, card: &Card, timeline: &[Tone]) {
     header(c, card.tag, "OPEN SIM");
-    if let Some((ok, refused)) = card.counts {
+    if let Some((title, lines)) = &card.page {
+        // the label large if it fits (10 characters at 2x), else plain
+        let big = title.chars().count() <= 10;
+        c.text(title, 0, 14, if big { 2 } else { 1 });
+        let y0 = if big { 31 } else { 25 };
+        let room = if card.home { 4 } else { 2 };
+        for (i, line) in lines.iter().take(room).enumerate() {
+            c.text(line, 0, y0 + i as i32 * if card.home { 8 } else { 9 }, 1);
+        }
+        if card.home {
+            return; // the home page uses the whole screen: no timeline
+        }
+    } else if let Some((ok, refused)) = card.counts {
         // the results: two big numbers, the SIM's own counts
         for (i, (n, label)) in [(ok, "accepted"), (refused, "refused")].iter().enumerate() {
             let cx = 32 + i as i32 * 64;
@@ -315,7 +350,7 @@ impl Ui {
         if msg.starts_with("SIM READY") {
             self.timeline.clear(); // a new SIM session at the bench
         }
-        if card.counts.is_none() {
+        if card.counts.is_none() && !card.home {
             self.timeline.push(card.tone);
             if self.timeline.len() > TIMELINE {
                 self.timeline.remove(0);
@@ -462,12 +497,30 @@ mod tests {
             "AES CHECK FAILED",
         ] {
             let c = card(msg);
+            if c.page.is_some() {
+                continue;
+            }
             assert_ne!(c.tag, "SIM", "{msg} fell through to the plain card");
             assert!(c.head.len() <= 8 && 26 + text_w(&c.head, 2) <= W, "{msg}: head {:?}", c.head);
             assert!(wrap(&c.sub, 17).len() <= 2, "{msg}: sub {:?}", c.sub);
             assert!(c.tag.len() <= 12, "{msg}");
         }
         assert_eq!(card("TESTED OK:3 BLOCKED:4").counts, Some((3, 4)));
+        // the label and home pages: every line fits the 21 characters of the screen
+        for msg in [
+            "LABEL 0000000002 Line 3 sensor",
+            "LABEL 0000000002 abcdefghijklmnop",
+            "HOME 001010000000002 9986f1 chip yes 12 345 abcdefghijklmnop",
+            "HOME 001010000000001 7d2ed9 test no 0 0",
+        ] {
+            let c = card(msg);
+            let (title, lines) = c.page.clone().expect(msg);
+            assert!(text_w(&title, if title.len() <= 10 { 2 } else { 1 }) <= W, "{msg}: {title}");
+            for l in &lines {
+                assert!(text_w(l, 1) <= W, "{msg}: {l:?} is too wide");
+            }
+        }
+        assert!(card("HOME 001010000000002 9986f1 chip yes 1 3 Line 3").home);
         assert_eq!(card("REPLAY BLOCKED").tone, Tone::Blocked);
         // unknown text still shows, never panics
         assert_eq!(card("SOMETHING ELSE ENTIRELY").head, "SOMETHIN");
@@ -485,6 +538,16 @@ mod tests {
         let g = ui.show("REPLAY BLOCKED");
         assert_ne!(f, g);
         assert_eq!(ui.frame(), g);
+    }
+
+    #[test]
+    fn home_page_stays_off_the_timeline() {
+        let mut ui = Ui::new();
+        ui.show("SIM READY KEY 3f9a1c");
+        ui.show("LABEL 0000000002 Line 3");
+        let home = ui.show("HOME 001010000000002 3f9a1c chip yes 1 3 Line 3");
+        assert_eq!(ui.timeline, vec![Tone::Ok, Tone::Info]);
+        assert_ne!(home, [0u8; 1024]);
     }
 
     #[test]
@@ -521,6 +584,8 @@ mod tests {
             "REPLAY BLOCKED",
             "TESTED OK:1 BLOCKED:2",
             "AES ON CHIP x8.6 FASTER",
+            "LABEL 0000000002 Line 3 sensor",
+            "HOME 001010000000002 9986f1 chip yes 1 3 Line 3 sensor",
             "TEST KEY ACTIVE",
             "AES CHECK FAILED",
         ]

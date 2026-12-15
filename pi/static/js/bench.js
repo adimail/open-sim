@@ -69,7 +69,10 @@ function oledCard(text) {
   const m = (tone, tag, head, sub) => ({ tone, tag, head, sub });
   const num = s => +(s.split(":")[1]) || 0;
   if (w.length === 4 && j.startsWith("SIM READY KEY ")) return m("ok", "Detected", "Ready", `key ${w[3]}`);
-  if (w.length === 6 && w[0] === "NEW" && w[1] === "KEY" && j.endsWith(" MADE IN CHIP")) return m("key", "Issue", "New key", `${w[2]} made in this chip`);
+  if (w.length === 6 && w[0] === "NEW" && w[1] === "KEY" && j.endsWith(" MADE IN CHIP")) return m("key", "Issue", "Key made", `${w[2]} born in this chip`);
+  if (w.length >= 3 && w[0] === "LABEL") return { ...m("info", "Register", "", ""), page: [w.slice(2).join(" "), [`number ..${w[1]}`, "label from the bench"]] };
+  if (w.length >= 7 && w[0] === "HOME") return { ...m("info", "Subscriber", "", ""), page: [w.slice(7).join(" ") || "No label",
+    [`IMSI ${w[1]}`, `key ${w[2]} (${w[3] === "chip" ? "chip" : "TEST"})`, w[4] === "yes" ? "kept at power-off" : "not saved", `ok ${w[5]}  blocked ${w[6]}`]] };
   if (w.length === 3 && w[0] === "IMSI" && w[1] === "SET") return m("info", "Register", "Number", `ends in ${w[2]}`);
   if (w[0] === "LOGIN" && w[1] === "OK") return m("ok", "Verify", "Login OK", "the network proved itself");
   if (j === "FAKE NETWORK BLOCKED") return m("blocked", "Verify", "Blocked", "fake network refused");
@@ -90,6 +93,7 @@ const OLED_ICON = {
 function oledHTML(text) {
   const c = oledCard(text);
   const top = `<div class="oc-top"><span>${esc(c.tag)}</span><span>Open SIM</span></div>`;
+  if (c.page) return top + `<div class="oc-page"><b class="oc-head">${esc(c.page[0])}</b>${c.page[1].map(l => `<span class="oc-sub">${esc(l)}</span>`).join("")}</div>`;
   if (c.counts) return top + `<div class="oc-counts"><div><b>${c.counts[0]}</b><span>accepted</span></div><div><b>${c.counts[1]}</b><span>refused</span></div></div>`;
   return top + `<div class="oc-main"><svg class="oc-ico" viewBox="0 0 24 24" aria-hidden="true">${OLED_ICON[c.tone]}</svg>`
     + `<div><b class="oc-head">${esc(c.head)}</b><span class="oc-sub">${esc(c.sub)}</span></div></div>`;
@@ -187,7 +191,7 @@ function renderPanel() {
     const reg = sim && sim.registered;
     h = `<h1>Register the subscriber</h1><p class="lede">${reg ? `Registered as <span class="mono">${esc(imsiFmt(sim.imsi))}</span>. Change the label and register again to rename it.`
       : `The station writes the next free subscriber number, <span class="mono">${esc(imsiFmt(S.station && S.station.next_imsi))}</span>, into the SIM and adds it to the subscriber list.`}</p>
-      <div class="row"><input class="field" id="label" maxlength="40" placeholder="Label, e.g. Line 3 sensor" value="${esc((sim && sim.label) || "")}">
+      <div class="row"><input class="field" id="label" maxlength="16" pattern="[A-Za-z0-9 ._#/-]{1,16}" title="1 to 16 characters: letters, digits, space and - _ . # /" placeholder="Label, e.g. Line 3 sensor" value="${esc((sim && sim.label) || "")}">
       <button class="btn" id="a-register" ${on && sg >= 2 ? "" : "disabled"}>Register</button></div>`;
   } else if (sel === 4) {
     h = connectPanel(sim, on, sg);

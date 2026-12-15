@@ -29,6 +29,9 @@ pub struct SimCmd {
     oled_tried: bool,
     /// The cards and this session's timeline.
     ui: display::Ui,
+    /// The subscriber label the station gave (`sim label`), for the screen only. Not a secret
+    /// and not saved: the station sends it again when it registers or detects the SIM.
+    label: Option<String>,
     /// What the SIM last chose to show, and whether the panel acknowledged it (`sim screen`).
     last_screen: Option<String>,
     screen_drawn: bool,
@@ -42,6 +45,7 @@ impl SimCmd {
             oled: None,
             oled_tried: false,
             ui: display::Ui::new(),
+            label: None,
             last_screen: None,
             screen_drawn: false,
         };
@@ -132,7 +136,38 @@ impl<'a> ShellCmdApi<'a> for SimCmd {
         if args == "screen" {
             return Ok(Some(screen::screen_reply(self.last_screen.as_deref(), self.screen_drawn)));
         }
+        let first = args.split_whitespace().next().unwrap_or("");
+        if first == "label" {
+            // checked here (1-16 plain characters), shown with the SIM's own subscriber number
+            return Ok(Some(match screen::check_label(&args[5..]) {
+                Ok(label) => {
+                    let info = self.ask_vault("info");
+                    let msg = screen::label_message(&label, &info);
+                    self.label = Some(label);
+                    self.screen_drawn = self.show(&msg);
+                    self.last_screen = Some(msg);
+                    "OK".to_string()
+                }
+                Err(e) => e,
+            }));
+        }
+        if args == "home" {
+            // the idle page, sent by the station when the bench is quiet: the SIM's own facts
+            let info = self.ask_vault("info");
+            let summary = self.ask_vault("summary");
+            return Ok(Some(match screen::home_message(&info, &summary, self.label.as_deref()) {
+                Some(msg) => {
+                    self.screen_drawn = self.show(&msg);
+                    self.last_screen = Some(msg);
+                    "OK".to_string()
+                }
+                None => "ERR home: the SIM did not answer".to_string(),
+            }));
+        }
         let mut reply = self.ask_vault(args);
+        if reply.starts_with("PROV ") || (first == "test-key" && reply == "OK") {
+            self.label = None; // a new key is a new SIM: its label comes with its registration
+        }
         if reply.starts_with("IMSI ") {
             // evidence for the station: the key lives in another process than this shell
             reply.push_str(&format!(" SHELL {}", xous::process::id()));

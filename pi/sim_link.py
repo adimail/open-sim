@@ -16,6 +16,8 @@ from collections import deque
 import serial
 
 PACE_S = 0.002  # gap between characters; 2 ms is proven over 70+ long lines
+# Commands that never change the SIM's screen: they don't make the idle home page due again.
+QUIET = ("sim info", "sim screen", "sim trace", "sim home", "sim summary")
 REPLY_PREFIXES = ("R ", "OK", "ERR", "IMSI ", "PROV ", "S ", "SCREEN ", "T ", "AES ", "ADM ", "sim [")  # "sim [": usage line
 # (an unknown command on older firmware): answer at once instead of a 5 s timeout
 
@@ -152,10 +154,18 @@ class SimLink:
         line, self._buf = self._buf.split(b"\n", 1)
         return line.decode("utf-8", "replace").strip("\r ")
 
+    # When the chip last got a command, and whether its screen changed since the home page.
+    last_t = 0.0
+    home_due = False
+
     def _record(self, direction: str, text: str, rtt_ms=None, resp_ms=None):
         """One line of the protocol trace: wall-clock time, and for replies two measurements:
         rtt  = first character sent -> reply received (includes our 2 ms/char sending pace)
         resp = last character sent -> reply received (the chip's work plus USB, no pacing)"""
+        if direction == ">":
+            self.last_t = time.monotonic()
+            if text not in QUIET:
+                self.home_due = True  # something may have changed the SIM's screen
         self.wire_n += 1
         self.wire.append(dict(n=self.wire_n, dir=direction, text=text, t=round(time.time() * 1000),
                               rtt=rtt_ms, resp=resp_ms))
@@ -214,6 +224,16 @@ class SimLink:
     def set_imsi(self, imsi: str) -> str:
         self.admin("imsi " + imsi)
         return self.command("sim imsi " + imsi)
+
+    def label(self, text: str) -> str:
+        """Show the subscriber label on the SIM's screen (1-16 plain characters; the chip checks)."""
+        return self.command("sim label " + text)
+
+    def home(self) -> str:
+        """The idle page: the SIM draws its own facts (label, number, key, counts) once."""
+        r = self.command("sim home")
+        self.home_due = False  # also on older firmware (usage line): don't ask again and again
+        return r
 
     def screen(self) -> str:
         """'SCREEN <DRAWN|NOPANEL|NONE> <text>': what the SIM last put on its own OLED."""

@@ -1,5 +1,8 @@
 """Offline tests, no board needed:  python -m unittest test_offline -v"""
 import json
+import tempfile
+import time
+from pathlib import Path
 import sys
 import types
 import unittest
@@ -7,7 +10,7 @@ from unittest import mock
 
 from milenage import Milenage
 from network import Network, TEST_K, TEST_OP, sqn_bytes, fingerprint, unseal, ProvisionError, DEMO_TRANSPORT_KEY, _aes_ecb
-from login import decode_imsi
+from login import Demo, decode_imsi
 from sim_link import parse_r, SimError
 
 h = bytes.fromhex
@@ -1313,6 +1316,62 @@ class TestSecurityReview(unittest.TestCase):
         st.retire(d, "001010000000002")
         self.assertEqual(st.row("001010000000002")["status"], "retired")
         self.assertTrue(d.link.info().startswith("IMSI 001010000000001 KI_FP 7d2ed9"))
+
+
+class TestLabelAndHome(unittest.TestCase):
+    """The label rule (1-16 plain characters, same as the chip), the label on the SIM's screen,
+    and the home page the station asks for when the bench is idle."""
+
+    def test_label_rule(self):
+        from station import check_label
+        self.assertEqual(check_label("  Line 3   sensor "), "Line 3 sensor")
+        self.assertEqual(check_label("Robot-7/arm_2.#1"), "Robot-7/arm_2.#1")
+        for bad in ("", "   ", "a" * 17, "<script>", "a;b", "é", "50%", "x\x07y"):
+            with self.assertRaises(ValueError, msg=repr(bad)):
+                check_label(bad)
+
+    def test_register_shows_the_label_on_the_sim(self):
+        from fake_sim import FakeLink
+        from station import Station, StationError
+        import tempfile
+        d = tempfile.mkdtemp()
+        st = Station(Path(d) / "subs.json")
+        demo = Demo(FakeLink(), Network())
+        demo.provision()
+        st.detect(demo)
+        st.after_issue(demo, demo.net.k_fp)
+        with self.assertRaises(StationError):
+            st.register(demo, "a" * 17)
+        st.register(demo, "Line 3 sensor")
+        sim = demo.link.sim
+        self.assertEqual(sim.screen, f"LABEL {sim.imsi[-10:]} Line 3 sensor")
+        self.assertEqual(demo.link.home(), "OK")
+        self.assertTrue(sim.screen.startswith(f"HOME {sim.imsi} {sim.fp} chip yes "), sim.screen)
+        self.assertTrue(sim.screen.endswith(" Line 3 sensor"), sim.screen)
+        # after a power cut the chip has no label; detecting the registered SIM sends it again
+        sim.power_cycle()
+        st.detect(demo)
+        self.assertEqual(sim.label, "Line 3 sensor")
+
+    def test_idle_home_is_sent_once_when_quiet(self):
+        import dashboard
+        b = dashboard.Board("simulated", fake=True)
+        b.station = type(b.station)(Path(tempfile.mkdtemp()) / "s.json")
+        b.connect()
+        link = b.link
+        link.command("sim detect")
+        self.assertTrue(link.home_due)
+        link.last_t -= dashboard.IDLE_HOME_S + 1
+        deadline = time.time() + 5
+        while link.home_due and time.time() < deadline:
+            time.sleep(0.2)
+        self.assertFalse(link.home_due)
+        self.assertTrue(link.sim.screen.startswith("HOME "), link.sim.screen)
+        n = link.wire_n
+        link.command("sim info")  # reading the SIM doesn't change its screen: no new home page
+        self.assertFalse(link.home_due)
+        time.sleep(1.5)
+        self.assertEqual(link.wire_n, n + 2)
 
 
 if __name__ == "__main__":  # last, so every test class above is defined before it runs

@@ -246,6 +246,8 @@ table.reg { width: 100%; border-collapse: collapse; }
 .oc-main > div { display: grid; gap: 2px; min-width: 0; }
 .oc-head { font-size: 17px; font-weight: 500; text-transform: uppercase; letter-spacing: .05em; line-height: 1.1; white-space: nowrap; }
 .oc-sub { font-size: 11px; opacity: .85; overflow-wrap: anywhere; }
+.oc-page { flex: 1; display: grid; align-content: start; gap: 1px; padding-top: 4px; min-width: 0; }
+.oc-page .oc-head { text-transform: none; overflow: hidden; text-overflow: ellipsis; margin-bottom: 2px; }
 .oc-counts { flex: 1; display: grid; grid-template-columns: 1fr 1fr; align-items: center; text-align: center; }
 .oc-counts > div + div { border-left: 1px solid rgba(214, 236, 255, .55); }
 .oc-counts b { display: block; font-size: 26px; font-weight: 500; line-height: 1.1; }

@@ -37,6 +37,30 @@ CHECK_LABEL = {"login": "Genuine login accepted", "fake": "Fake base station ref
                "replay": "Replayed challenge refused", "wrongkey": "Wrong-key network refused"}
 
 
+LABEL_MAX = 16  # the SIM's screen fits it; the chip checks the same rule (screen.rs)
+LABEL_CHARS = set("abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789 -_.#/")
+
+
+def check_label(text: str) -> str:
+    """1 to 16 characters: letters, digits, space and - _ . # / (runs of spaces made one)."""
+    label = " ".join((text or "").split())
+    if not label:
+        raise ValueError("give 1 to 16 characters, e.g. 'Line 3 sensor'")
+    if len(label) > LABEL_MAX:
+        raise ValueError(f"at most {LABEL_MAX} characters (this one has {len(label)})")
+    if not set(label) <= LABEL_CHARS:
+        raise ValueError("only letters, digits, space and - _ . # /")
+    return label
+
+
+def show_label(link, label: str):
+    """Put the label on the SIM's screen. Older firmware without `sim label` answers with its
+    usage line: fine, the label is still on the bench."""
+    r = link.label(label)
+    if r.startswith("ERR"):
+        raise StationError(f"The SIM refused the label: {r}")
+
+
 class StationError(Exception):
     pass
 
@@ -78,6 +102,9 @@ class Station:
         if self.sim.get("key") == "test" and self.sim.get("fp") != demo.net.k_fp:
             demo.net = Network()  # the chip rebooted and is back on the public test key
             demo.last = None
+        r = self.row(self.sim.get("imsi", ""))
+        if r and r["status"] == "active" and r["fp"] == self.sim.get("fp"):
+            show_label(demo.link, r["label"])  # the chip keeps no label through power-off
         self.verify = None
         return self.view(demo)
 
@@ -93,9 +120,10 @@ class Station:
 
     # ---------------------------------------------------------------- 3. register
     def register(self, demo, label: str) -> dict:
-        label = " ".join((label or "").split())[:40]
-        if not label:
-            raise StationError("Give the SIM a label first, e.g. 'Line 3 sensor'.")
+        try:
+            label = check_label(label)
+        except ValueError as e:
+            raise StationError(f"Label: {e}.")
         sim = self._current(demo)
         if sim["key"] != "chip":
             raise StationError("Issue a key first: the public test key can't be registered.")
@@ -110,6 +138,7 @@ class Station:
             self.rows.append(dict(imsi=imsi, label=label, fp=sim["fp"], issued=now(), status="active",
                                   result=None, checked=None, chip_counts=None))
         self._save()
+        show_label(demo.link, label)
         self.sim = parse_info(demo.link.info())
         return self.view(demo)
 

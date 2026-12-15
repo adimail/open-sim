@@ -39,9 +39,13 @@ def screen_message(args: str, reply: str):
     return None
 
 
+from station import check_label  # noqa: E402  (same rule as the chip)
+
+
 class FakeSim:
     def __init__(self):
         self.screen = None
+        self.label = None  # `sim label`: screen only, not saved (sim_cmd.rs)
         self.saved = None  # what the chip keeps through power-off: key, IMSI, SQN (persist.rs)
         self.adm_nonce, self.adm_pending = None, None  # the admin gate (vault.rs)
         self.use_key(TEST_K, "test")
@@ -49,6 +53,7 @@ class FakeSim:
     def power_cycle(self):
         """Unplug and plug back in: RAM is gone, the saved SIM (if any) comes back."""
         self.screen = None
+        self.label = None
         self.adm_nonce, self.adm_pending = None, None
         self.use_key(TEST_K, "test")
         if self.saved:
@@ -73,6 +78,19 @@ class FakeSim:
     def handle(self, line: str) -> str:
         if line.strip() == "sim screen":
             return f"SCREEN DRAWN {self.screen}" if self.screen else "SCREEN NONE -"
+        words = line.split(None, 2)
+        if words[1:2] == ["label"]:  # the shell's own command (sim_cmd.rs): same rule as screen.rs
+            try:
+                self.label = check_label(words[2] if len(words) > 2 else "")
+            except ValueError as e:
+                return f"ERR label: {e}"
+            self.screen = f"LABEL {self.imsi[-10:]} {self.label}"
+            return "OK"
+        if line.strip() == "sim home":
+            c = self.counts
+            self.screen = (f"HOME {self.imsi} {self.fp} {self.src} {'yes' if self.saved else 'no'} "
+                           f"{c['OK']} {c['MAC'] + c['REPLAY']}" + (f" {self.label}" if self.label else ""))
+            return "OK"
         reply = self._handle(line)
         if self.saved and self.src == "chip":  # keep the saved copy current (new IMSI, accepted login)
             self.saved.update(imsi=self.imsi, sqn=self.sqn_ms)
@@ -127,11 +145,13 @@ class FakeSim:
             self._set_imsi(d)
             return "OK"
         if sub == "test-key":
+            self.label = None
             self.use_key(TEST_K, "test")
             self.saved = None  # retire wipes the saved slots
             return "OK"
         if sub == "provision":
             ki = os.urandom(16)
+            self.label = None
             self.use_key(ki, "chip")  # keeps the IMSI, like the chip
             self.saved = dict(k=ki, imsi=self.imsi, sqn=0)
             return f"PROV KI_FP {self.fp} SEALED {_aes_ecb(DEMO_TRANSPORT_KEY, ki).hex().upper()}"
@@ -142,7 +162,7 @@ class FakeSim:
                 return "ERR bad hex"
             r = self.apdu(a)
             return f"R {r[:-2].hex().upper()} {r[-2:].hex().upper()}" if len(r) > 2 else f"R {r.hex().upper()}"
-        return "sim [info|detect|apdu <hex>|admin [<answer>]|provision|test-key|imsi <15 digits>|summary|screen|trace]"
+        return "sim [info|detect|apdu <hex>|admin [<answer>]|provision|test-key|imsi <15 digits>|summary|screen|trace|label <text>|home]"
 
     def apdu(self, a: bytes) -> bytes:
         if len(a) < 4:
