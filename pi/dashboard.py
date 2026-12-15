@@ -2,7 +2,6 @@
 
     python3 dashboard.py [--port /dev/ttyACM0] [--listen 0.0.0.0:5000] [--fake]
 
-Other computers need the password it prints at start (kept in data/access.json): see access.py.
 --fake uses a SIMULATED SIM (no board), for building the page; the page says so.
 Then open http://<pi-ip>:5000 in the laptop's browser.
 
@@ -17,7 +16,7 @@ import time
 from pathlib import Path
 
 import serial
-from flask import Flask, Response, jsonify, redirect, render_template, request, session
+from flask import Flask, Response, jsonify, render_template, request
 
 from glassbox import steps
 from login import Demo
@@ -27,7 +26,6 @@ from station import Station, StationError
 from trace import decode
 from walkthrough import Walkthrough
 from bench_setup import Setup, SetupError
-import access
 
 HOST_OS = {"Darwin": "macOS"}.get(platform.system(), platform.system())
 
@@ -357,58 +355,14 @@ class Board:
                     last=self.last)
 
 
-def create_app(board: Board, acc: dict | None = None) -> Flask:
-    """acc = {"password", "secret"} from access.load(): every page and API call from another
-    computer then needs the password. None turns the login off (tests only; main() always sets it)."""
+def create_app(board: Board) -> Flask:
     app = Flask(__name__)  # pages from templates/, CSS, JS and fonts from static/
-    gate = access.Gate(acc["password"]) if acc else None
-    if acc:
-        app.secret_key = acc["secret"]
-        app.config.update(SESSION_COOKIE_HTTPONLY=True, SESSION_COOKIE_SAMESITE="Strict")
-
-    def allowed() -> bool:
-        if gate is None or access.is_local(request.remote_addr, request.host) or session.get("ok"):
-            return True
-        auth = request.headers.get("Authorization", "")
-        return auth.startswith("Bearer ") and gate.check(request.remote_addr or "?", auth[7:].strip())
-
-    @app.before_request
-    def login_required():
-        """No one on the network can issue, retire or wipe a SIM without the password."""
-        if request.path.startswith("/static/") or request.path in ("/login", "/logout") or allowed():
-            return None
-        if request.path.startswith("/api/"):
-            return jsonify(error="Log in first: this station needs its password."), 401
-        return redirect("/login")
-
-    @app.route("/login", methods=["GET", "POST"])
-    def login():
-        if gate is None:
-            return redirect("/")
-        if request.method == "GET":
-            return render_template("login.html", error=None)
-        addr = request.remote_addr or "?"
-        if gate.locked(addr):
-            return render_template("login.html", error="Too many wrong passwords. Wait 5 minutes."), 429
-        if gate.check(addr, request.form.get("password", "")):
-            session.clear()
-            session["ok"] = True
-            return redirect("/")
-        time.sleep(0.4)  # slows guessing a little more
-        return render_template("login.html", error="Wrong password."), 401
-
-    @app.get("/logout")
-    def logout():
-        session.clear()
-        return redirect("/login" if gate else "/")
 
     @app.before_request
     def json_posts_only():
         """Every action (issue, retire, send to the chip…) must come as JSON, as bench.js sends it.
         A page on another site can make the browser POST a plain form here, but not JSON without
         a CORS check we never grant: so it can't, e.g., retire the SIM and wipe its key."""
-        if request.path == "/login":
-            return None  # the login form itself (a session cookie, SameSite=Strict)
         if request.method == "POST" and not request.is_json:
             return jsonify(error="POST requests must be JSON (Content-Type: application/json)"), 415
 
@@ -559,9 +513,7 @@ def main():
     board.connect()
     print("connected" if board.demo else f"not connected: {board.error}")
     host, port = a.listen.rsplit(":", 1)
-    acc = access.load(HERE / "data")
-    print(f"Dashboard password (for other computers; set OPENSIM_PASSWORD to choose one): {acc['password']}")
-    create_app(board, acc).run(host=host, port=int(port), threaded=True)
+    create_app(board).run(host=host, port=int(port), threaded=True)
 
 
 if __name__ == "__main__":

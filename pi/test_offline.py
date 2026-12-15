@@ -1264,82 +1264,6 @@ class TestAdminGate(unittest.TestCase):
         self.assertFalse(self.link.admin("provision"))
 
 
-class TestLogin(unittest.TestCase):
-    """The dashboard listens on the network: other computers need the password."""
-
-    def setUp(self):
-        import tempfile
-        from pathlib import Path
-        import dashboard, access
-        self.dir = tempfile.TemporaryDirectory()
-        self.b = dashboard.Board("simulated", fake=True)
-        self.b.station.path, self.b.station.rows = Path(self.dir.name) / "s.json", []
-        self.b.connect()
-        self.acc = dict(password="pw-1234", secret="s" * 64)
-        self.app = dashboard.create_app(self.b, self.acc)
-        self.remote = self.app.test_client()
-        self.remote.environ_base["REMOTE_ADDR"] = "192.168.137.20"
-
-    def tearDown(self):
-        self.dir.cleanup()
-
-    def test_other_computers_must_log_in(self):
-        r = self.remote.get("/")
-        self.assertEqual((r.status_code, r.headers["Location"].endswith("/login")), (302, True))
-        self.assertEqual(self.remote.get("/api/state").status_code, 401)
-        self.assertEqual(self.remote.post("/api/station/retire/001010000000001", json={}).status_code, 401)
-        self.assertEqual(self.remote.get("/api/events").status_code, 401)
-        self.assertEqual(self.remote.get("/login").status_code, 200)
-        css = self.remote.get("/static/css/bench.css")
-        self.assertEqual(css.status_code, 200)
-        css.close()
-
-    def test_wrong_then_right_password(self):
-        self.assertEqual(self.remote.post("/login", data={"password": "nope"}).status_code, 401)
-        r = self.remote.post("/login", data={"password": "pw-1234"})
-        self.assertEqual(r.status_code, 302)
-        self.assertEqual(self.remote.get("/api/state").status_code, 200)
-        self.assertIn("SameSite=Strict", r.headers["Set-Cookie"])
-        self.assertIn("HttpOnly", r.headers["Set-Cookie"])
-        self.remote.get("/logout")
-        self.assertEqual(self.remote.get("/api/state").status_code, 401)
-
-    def test_systems_use_a_bearer_token(self):
-        self.assertEqual(self.remote.get("/api/v1/subscribers").status_code, 401)
-        ok = self.remote.get("/api/v1/subscribers", headers={"Authorization": "Bearer pw-1234"})
-        self.assertEqual(ok.status_code, 200)
-        bad = self.remote.get("/api/v1/subscribers", headers={"Authorization": "Bearer guess"})
-        self.assertEqual(bad.status_code, 401)
-
-    def test_guessing_is_locked_out(self):
-        import access
-        for _ in range(access.MAX_FAILS):
-            self.remote.get("/api/v1/sim", headers={"Authorization": "Bearer guess"})
-        r = self.remote.post("/login", data={"password": "pw-1234"})  # even the right one, for a while
-        self.assertEqual(r.status_code, 429)
-
-    def test_the_stations_own_screen_needs_no_login(self):
-        local = self.app.test_client()  # REMOTE_ADDR 127.0.0.1
-        self.assertEqual(local.get("/api/state").status_code, 200)
-        self.assertEqual(local.get("/").status_code, 200)
-
-    def test_password_made_once_and_kept_private(self):
-        import os, tempfile, access
-        from pathlib import Path
-        old = os.environ.pop("OPENSIM_PASSWORD", None)
-        try:
-            with tempfile.TemporaryDirectory() as d:
-                a = access.load(Path(d))
-                self.assertRegex(a["password"], r"^[0-9a-f]{4}(-[0-9a-f]{4}){3}$")
-                self.assertEqual(access.load(Path(d)), a, "the same password after a restart")
-                os.environ["OPENSIM_PASSWORD"] = "chosen"
-                self.assertEqual(access.load(Path(d))["password"], "chosen")
-        finally:
-            os.environ.pop("OPENSIM_PASSWORD", None)
-            if old is not None:
-                os.environ["OPENSIM_PASSWORD"] = old
-
-
 class TestSecurityReview(unittest.TestCase):
     """Bugs found reviewing the security fixes, each pinned by a test."""
 
@@ -1351,7 +1275,7 @@ class TestSecurityReview(unittest.TestCase):
         self.b = dashboard.Board("simulated", fake=True)
         self.b.station.path, self.b.station.rows = Path(self.dir.name) / "s.json", []
         self.b.connect()
-        self.app = dashboard.create_app(self.b, dict(password="pw", secret="x" * 64))
+        self.app = dashboard.create_app(self.b)
         self.c = self.app.test_client()
 
     def tearDown(self):
@@ -1389,12 +1313,6 @@ class TestSecurityReview(unittest.TestCase):
         st.retire(d, "001010000000002")
         self.assertEqual(st.row("001010000000002")["status"], "retired")
         self.assertTrue(d.link.info().startswith("IMSI 001010000000001 KI_FP 7d2ed9"))
-
-    def test_dns_rebinding_needs_the_password(self):
-        r = self.c.post("/api/station/retire/001010000000001", json={}, headers={"Host": "evil.example:5000"})
-        self.assertEqual(r.status_code, 401)
-        for host in ("localhost:5000", "127.0.0.1:5000", "[::1]:5000"):
-            self.assertEqual(self.c.get("/api/state", headers={"Host": host}).status_code, 200, host)
 
 
 if __name__ == "__main__":  # last, so every test class above is defined before it runs

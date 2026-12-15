@@ -235,7 +235,7 @@ sim apdu 00B0000009       → R 080910100000000010 9000
 cd pi && uv sync
 uv run python boot_chip.py        # sends `boot` once if the board is in bootloader mode
 uv run python login.py all        # 5 scenarios → 5/5
-bash run_dashboard.sh             # bench on http://<pi-ip>:5000; prints the password other computers log in with
+bash run_dashboard.sh             # bench on http://<pi-ip>:5000
 ```
 
 On a laptop add `--port COM8` (Windows) or `--port /dev/cu.usbmodem…` (Mac). On the Pi use a black USB 2.0 port.
@@ -269,8 +269,8 @@ On a laptop add `--port COM8` (Windows) or `--port /dev/cu.usbmodem…` (Mac). O
 uv run python login.py identity|login|replay|fake|wrongkey|all    # one scenario or all five
 uv run python login.py provision                                  # chip makes a key, network installs it, logs in
 uv run python login.py --network osmocom all                      # challenges from Osmocom's osmo-auc-gen
-curl -H "Authorization: Bearer <password>" http://<pi>:5000/api/v1/sim          # identity + fingerprint
-curl -H "Authorization: Bearer <password>" http://<pi>:5000/api/v1/subscribers  # issued SIMs, fingerprints only
+curl http://<pi>:5000/api/v1/sim          # identity + fingerprint
+curl http://<pi>:5000/api/v1/subscribers  # issued SIMs, fingerprints only
 ```
 
 </details>
