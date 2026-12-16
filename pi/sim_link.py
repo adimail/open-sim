@@ -1,6 +1,6 @@
 """The 'phone': carries messages between the network and the SIM over USB serial.
 
-Talks the text protocol from NEXT-STEPS.md B1:
+Talks the chip's text protocol:
   sim info / sim apdu <hex> / sim admin  ->  one reply line (IMSI… / R … / ADM … / OK / ERR …)
 
 IMPORTANT: the chip's USB console freezes if a long line arrives in one burst,

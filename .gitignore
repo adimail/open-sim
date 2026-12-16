@@ -39,3 +39,6 @@ pi/data/
 # Rust binary sources (a global "bin/" ignore would otherwise hide the vault process)
 !src/bin/
 dist/
+
+# raw video footage (large, not for the repo)
+vid/

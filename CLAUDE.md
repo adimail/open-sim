@@ -1,6 +1,6 @@
 # CLAUDE.md: Open SIM on the Dabao (Baochip-1x)
 
-Instructions for Claude Code on **any team laptop**. Read all of this, then `PROGRESS.md`, before doing anything. Humans setting up from scratch: point them to **`SETUP.md`** (step by step, with checks) and its helper scripts in `tools/`.
+Instructions for Claude Code on **any team laptop**. Read all of this before doing anything. Humans setting up from scratch: point them to **`SETUP.md`** (step by step, with checks) and its helper scripts in `tools/`.
 
 ---
 
@@ -17,7 +17,7 @@ Instructions for Claude Code on **any team laptop**. Read all of this, then `PRO
 
 **Open SIM:** built for **operators of private 4G/5G networks** (factories, campuses, labs) who issue their own SIMs but must trust a closed chip. The Dabao board acts as a **SIM card** whose code, key and chip design anyone can inspect. A **Raspberry Pi 4B** plays the **phone and the network** and serves a **web dashboard**. The SIM proves who it is with a secret key (**K / Ki**) and the 3GPP **Milenage** recipe (AES-128), refuses **fake networks** (wrong MAC → `9862`) and **replayed** challenges (old SQN → `DC…` sync failure), and shows its own verdict on an **OLED** wired to the chip.
 
-**Status: the full demo works** (Pi → USB → Dabao, 5/5 scenarios, dashboard), the SIM makes its own key (`sim provision`), keeps it through power-off, and passes with Osmocom's challenges: all proven on the board. See `PROGRESS.md`.
+**Status: the full demo works** (Pi → USB → Dabao, 5/5 scenarios, dashboard), the SIM makes its own key (`sim provision`), keeps it through power-off, and passes with Osmocom's challenges: all proven on the board. Demo video: `docs/assets/open-sim-demo.mp4`.
 
 ## 3. Hardware facts
 
@@ -60,7 +60,7 @@ Also: the OLED is opened **once** and reused (`SimCmd`). Every `Oled::new()` ope
 
 ### macOS
 
-Rust (rustup), `xcode-select --install`, VS Code + Baochip extension. See `docs/dev.md`.
+Rust (rustup), `xcode-select --install`, VS Code + Baochip extension. See `SETUP.md`.
 
 ## 7. Repo layout
 
@@ -78,7 +78,7 @@ Rust (rustup), `xcode-select --install`, VS Code + Baochip extension. See `docs/
 | `src/cmds/oled.rs`, `say.rs`   | team's SSD1306 driver, `say <text>`                                                                                                                                       |
 | `host-tests/`                  | laptop tests: compiles the chip's pure modules directly (`#[path]`). `cargo test` → 45/45                                                                                 |
 | `pi/`                          | `pyproject.toml` (uv: `uv sync`, `uv run …`), `network.py`, `milenage.py`, `sim_link.py`, `login.py`, `glassbox.py`, `station.py` (provisioning bench: detect, issue, register, verify; subscriber list in `pi/data/`, no keys), `walkthrough.py` (step player), `fake_sim.py` (simulated SIM, `dashboard.py --fake`, dev only), `dashboard.py`, `templates/` (Jinja page, one partial per panel), `static/` (`css/bench.css`, `js/bench.js`, fonts), `trace.py` (plain-English protocol decode), `boot_chip.py`, `aes_check.py` (proves hardware AES), `run_dashboard.sh`, `test_offline.py` (24/24) |
-| `docs/`                        | `opensim.md` premise, `dev.md` board workflow, `NEXT-STEPS.md` the plan                                                                                                   |
+| `docs/`                        | `opensim.md` premise, `glossary.md`, `applications.md`, `firmware-context.md`, `assets/` (images, demo video)                                                                                                   |
 
 **Rule for chip code:** put logic in **pure files with no Xous dependencies** (like `usim.rs`), test them in `host-tests` **before** flashing.
 
@@ -107,7 +107,7 @@ Rust (rustup), `xcode-select --install`, VS Code + Baochip extension. See `docs/
 
 ## 10. What's next
 
-`PROGRESS.md` "Left" is the single to-do list. All features are built and proven on the board; left: the video (script: `docs/video.md`) and the submission. Update `PROGRESS.md` after every item.
+All features are built and proven on the board, and the demo video is done. Optional next steps: SIM profiles; the ISO 7816 SIM contacts via BIO.
 
 ## 11. Useful links
 

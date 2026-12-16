@@ -23,6 +23,7 @@
 <p align="center">
   <a href="https://adimail.github.io/open-sim/"><b>Website</b></a> ·
   <a href="https://adimail.github.io/open-sim/how-it-works/"><b>How it works</b></a> ·
+  <a href="docs/assets/open-sim-demo.mp4"><b>Demo video</b></a> ·
   <a href="SETUP.md"><b>Setup guide</b></a> ·
   <a href="docs/firmware-context.md"><b>Firmware reference</b></a> ·
   <a href="docs/glossary.md"><b>Glossary</b></a> ·
@@ -198,7 +199,7 @@ The bench and dashboard show only the **fingerprint** (key check value: first 3 
 
 `sim aes-check` (on the board) replies with one line: which AES type the vault's Milenage is built on, the time for 20,000 blocks on each, the speed-up, the FIPS-197 known answer, that both give the same output, and Test Set 1's RES. On a laptop the same `aes::Aes128` is software AES; on the chip the `bao1x` build picks `aes::zkn::Aes128`, which runs on RISC-V Zkn AES instructions.
 
-4G and 5G networks use the same login algorithm (Milenage). Details: [docs/integrations.md](docs/integrations.md).
+4G and 5G networks use the same login algorithm (Milenage), so the same SIM logic serves both.
 
 ---
 
@@ -210,7 +211,7 @@ Full step-by-step guide with checks and fixes: **[SETUP.md](SETUP.md)**.
 
 **1 · Wire the OLED** (3.3 V only): SCL to `PB11`, SDA to `PB12`, VCC to `3.3V`, GND to `GND`.
 
-**2 · Build the firmware** (Rust + the Xous target, see [docs/dev.md](docs/dev.md)):
+**2 · Build the firmware** (Rust + the Xous target, see [SETUP.md](SETUP.md)):
 
 ```sh
 bash tools/build-apps.sh          # Windows: powershell -ExecutionPolicy Bypass -File tools\build-apps.ps1

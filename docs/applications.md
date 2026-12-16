@@ -40,4 +40,4 @@ SIMs are already common in these fields, and each one is a **closed product from
 
 Robots, trackers and meters rely on SIMs that only the vendor can inspect. Open SIM lets the operator inspect the SIM as well, starting with factories that already run their own private 5G networks.
 
-See also: [integrations.md](integrations.md) (what is proven with Osmocom today) and the Proof section of the README.
+See also the Proof section of the [README](../README.md).

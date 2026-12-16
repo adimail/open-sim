@@ -453,6 +453,5 @@ f4 `f769bcd751044604127672711c6d3441`, f5 `aa689c648370`, f5\* `451e8beca43b`
   SIMulator, TROPIC01, OpenTitan. None runs a SIM's logic and key on a chip whose design is
   published.
 
-On `master`, see also `README.md`, `SETUP.md` (step-by-step setup and troubleshooting),
-`CLAUDE.md` (agent rules), `PROGRESS.md`, and `docs/` (`opensim.md`, `glossary.md`,
-`applications.md`, `integrations.md`, `dev.md`, `NEXT-STEPS.md`).
+See also `README.md`, `SETUP.md` (setup and troubleshooting), `CLAUDE.md` (agent rules)
+and `docs/` (`opensim.md`, `glossary.md`, `applications.md`).
