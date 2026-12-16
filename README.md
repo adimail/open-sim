@@ -49,6 +49,27 @@ It follows the 3GPP standard (Milenage on the CPU's AES instructions), so like e
 
 ---
 
+## The hardware
+
+<table>
+  <tr>
+    <td width="50%"><img src="docs/assets/hardware/bench.jpg" alt="The bench: a Raspberry Pi 4B wired over USB to the Dabao board on a breadboard, with the SSD1306 OLED beside it"></td>
+    <td width="50%"><img src="docs/assets/hardware/dabao.jpg" alt="The Dabao board close up: the Baochip-1x, its PROG and RESET buttons and the USB-C connector"></td>
+  </tr>
+  <tr>
+    <td><b>The bench.</b> The Raspberry Pi plays the phone and the network and talks to the Dabao over USB. The OLED on the right is wired to the chip's I2C pins.</td>
+    <td><b>The Dabao.</b> The Baochip-1x runs the SIM: Xous, the shell, and the vault process that holds the key.</td>
+  </tr>
+  <tr>
+    <td><img src="docs/assets/hardware/dabao-oled.jpg" alt="The OLED showing KEY MADE: a new key born in this chip, with its fingerprint"></td>
+    <td><img src="docs/assets/hardware/oled-blocked.jpg" alt="The OLED showing BLOCKED: a replayed login refused by the SIM"></td>
+  </tr>
+  <tr>
+    <td><b>Key made.</b> The SIM's own screen after <code>sim provision</code>: a new key from the chip's random generator, shown only by its fingerprint.</td>
+    <td><b>Blocked.</b> The SIM refusing a replayed login during the Osmocom run. The verdict comes from the chip, not the Pi.</td>
+  </tr>
+</table>
+
 ## See it
 
 <table>
