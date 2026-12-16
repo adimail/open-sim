@@ -4,6 +4,7 @@ import { onIntro } from "../lib/intro";
 import { StagField } from "../three/StagField";
 import { Thermal } from "../components/Thermal";
 import { Chars, Lines, Scramble } from "../components/Type";
+import { DemoButton } from "../components/DemoVideo";
 
 /**
  * The poster's squares, where the poster puts them: left, top and width as fractions of the
@@ -299,6 +300,7 @@ export function Hero() {
             Open SIM runs a SIM's authentication on a chip whose design is public.
             Open code, open key handling, a key born in the chip.
           </p>
+          <DemoButton className="hero-fade mt-6 md:mt-7" />
         </div>
 
         <div className="hero-corner absolute right-[var(--pad)] bottom-[13svh] md:bottom-[6svh] z-10 label text-[13px] md:text-[15px] tracking-[0.06em]">
