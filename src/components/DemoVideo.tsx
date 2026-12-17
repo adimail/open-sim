@@ -21,7 +21,7 @@ export function DemoButton({ className = "" }: { className?: string }) {
         <span className="w-7 h-7 grid place-items-center bg-bone text-ink group-hover:bg-ink group-hover:text-acid transition-colors duration-200">
           <PlayIcon />
         </span>
-        Watch the demo · 3:31
+        Watch the demo · 0:54
       </button>
       {from && <DemoModal from={from} onClose={() => setFrom(null)} />}
     </>
@@ -146,8 +146,8 @@ function DemoModal({ from, onClose }: { from: DOMRect; onClose: () => void }) {
         <video
           ref={video}
           className="max-w-full max-h-full w-full h-full object-contain pointer-events-auto cursor-pointer"
-          src={asset("video/open-sim-demo.mp4")}
-          poster={asset("video/open-sim-demo-poster.jpg")}
+          src={asset("video/open-sim-launch.mp4")}
+          poster={asset("video/open-sim-launch-poster.jpg")}
           preload="auto"
           playsInline
           onClick={toggle}
